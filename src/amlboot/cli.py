@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+"""The `amlboot` command line."""
+
+import logging
+
+import click
+
+from amlboot import boot as boot_mod
+from amlboot import usb
+from amlboot.soc import PROFILES, detect
+from amlboot.usb import Device, Error
+
+
+class _Int(click.ParamType):
+    name = "int"
+
+    def convert(self, value, param, ctx):
+        if isinstance(value, int):
+            return value
+        try:
+            return int(value, 0)
+        except ValueError:
+            self.fail(f"{value!r} is not a number", param, ctx)
+
+
+INT = _Int()
+
+
+class _Load(click.ParamType):
+    name = "ADDR:FILE"
+
+    def convert(self, value, param, ctx):
+        addr, sep, path = value.partition(":")
+        if not sep:
+            self.fail(f"{value!r} is not ADDR:FILE", param, ctx)
+        with open(path, "rb") as f:
+            return INT.convert(addr, param, ctx), f.read()
+
+
+class _Group(click.Group):
+    def invoke(self, ctx):
+        try:
+            return super().invoke(ctx)
+        except Error as e:
+            raise click.ClickException(str(e)) from e
+
+
+def _hexdump(addr: int, data: bytes) -> str:
+    lines = []
+    for off in range(0, len(data), 16):
+        row = data[off : off + 16]
+        text = "".join(chr(b) if 0x20 <= b < 0x7F else "." for b in row)
+        lines.append(f"{addr + off:08x}: {row.hex(' '):<47}  {text}")
+    return "\n".join(lines)
+
+
+@click.group(cls=_Group)
+@click.option("--device", metavar="BUS-PORT", help="USB path of the device, e.g. 1-3.")
+@click.option("--timeout", type=float, default=10.0, show_default=True, help="Seconds per transfer and to find the device.")
+@click.option("-v", "--verbose", count=True, help="-v: progress, -vv: every transfer.")
+@click.pass_context
+def main(ctx, device, timeout, verbose):
+    """Talk to an Amlogic SoC in USB boot mode."""
+    level = {0: logging.WARNING, 1: logging.INFO}.get(verbose, logging.DEBUG)
+    logging.basicConfig(level=level, format="%(name)s: %(message)s")
+    ctx.obj = lambda: Device.open(device, timeout)
+
+
+@main.command()
+@click.pass_obj
+def identify(open_device):
+    """Print the ROM version and boot stage."""
+    i = open_device().identify()
+    click.echo(f"ROM {i.rom[0]}.{i.rom[1]}, stage {i.stage[0]}.{i.stage[1]}")
+    click.echo(f"password: {'required' if i.need_password else 'not required'}, {'ok' if i.password_ok else 'not ok'}")
+
+
+@main.command()
+@click.argument("addr", type=INT)
+@click.argument("length", type=INT)
+@click.option("-o", "--output", type=click.File("wb"), help="Write the raw bytes here instead of a hexdump.")
+@click.option("--large", is_flag=True, help="Use RD_LARGE_MEM bulk blocks instead of 64 B READ_MEM transfers.")
+@click.option("--block", type=INT, default=usb.BLOCK, show_default=True,
+              help="With --large: bulk block size; up to BLOCK-1 bytes past LENGTH are read and dropped.")
+@click.pass_obj
+def read(open_device, addr, length, output, large, block):
+    """Read LENGTH bytes of memory at ADDR."""
+    dev = open_device()
+    data = dev.read_large(addr, length, block) if large else dev.read_mem(addr, length)
+    if output:
+        output.write(data)
+    else:
+        click.echo(_hexdump(addr, data))
+
+
+@main.command()
+@click.argument("addr", type=INT)
+@click.argument("file", type=click.File("rb"))
+@click.option("--large", is_flag=True, help="Use WR_LARGE_MEM bulk blocks instead of 64 B WRITE_MEM transfers.")
+@click.option("--block", type=INT, default=usb.BLOCK, show_default=True,
+              help="With --large: bulk block size; the end of FILE goes as one smaller block.")
+@click.pass_obj
+def write(open_device, addr, file, large, block):
+    """Write FILE to memory at ADDR."""
+    if large:
+        open_device().write_large(addr, file.read(), block)
+    else:
+        open_device().write_mem(addr, file.read())
+
+
+@main.command()
+@click.argument("addr", type=INT)
+@click.option("--keep-power/--no-keep-power", default=True, show_default=True, help="Keep USB powered across the jump.")
+@click.option("--wait", is_flag=True, help="Wait, up to --timeout, for the code to return to the ROM.")
+@click.pass_obj
+def run(open_device, addr, keep_power, wait):
+    """Jump to ADDR."""
+    open_device().run(addr, keep_power, wait)
+
+
+@main.command()
+@click.argument("image", type=click.File("rb"))
+@click.option("--soc", type=click.Choice(sorted(PROFILES)), help="SoC family; detected when omitted (GX only).")
+@click.option("--load", "loads", type=_Load(), multiple=True, help="Also write FILE to DRAM at ADDR before U-Boot starts.")
+@click.pass_obj
+def boot(open_device, image, soc, loads):
+    """Boot IMAGE (a plain u-boot.bin) to U-Boot."""
+    dev = open_device()
+    profile = PROFILES[soc] if soc else detect(dev)
+    boot_mod.boot(dev, profile, image.read(), loads)
+
