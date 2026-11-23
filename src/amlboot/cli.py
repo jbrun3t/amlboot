@@ -6,7 +6,7 @@ import logging
 import click
 
 from amlboot import boot as boot_mod
-from amlboot import usb
+from amlboot import stage, usb
 from amlboot.soc import PROFILES, detect
 from amlboot.usb import Device, Error
 
@@ -101,11 +101,18 @@ def read(open_device, addr, length, output, large, block):
               help="With --large: bulk block size; the end of FILE goes as one smaller block.")
 @click.pass_obj
 def write(open_device, addr, file, large, block):
-    """Write FILE to memory at ADDR."""
-    if large:
-        open_device().write_large(addr, file.read(), block)
+    """Write FILE to memory at ADDR.
+
+    On a G12 ROM, outside its image window, the write is staged: see amlboot.stage.
+    """
+    dev = open_device()
+    data = file.read()
+    if stage.staged(dev, addr, len(data)):
+        stage.write_staged(dev, addr, data)
+    elif large:
+        dev.write_large(addr, data, block)
     else:
-        open_device().write_mem(addr, file.read())
+        dev.write_mem(addr, data)
 
 
 @main.command()

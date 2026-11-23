@@ -2,12 +2,13 @@
 """A fake device: records every transfer and models what the flows depend on.
 
 Memory is sparse; READ/WRITE/WR_LARGE/RD_LARGE act on it. IDENTIFY reports stage 0.0 until a RUN of
-the BL2 address, then 0.8. A RUN of a GX parameter block processes it like BL2 does.
+the BL2 address, then 0.8. A RUN of a GX parameter block processes it like BL2 does, and a RUN of a
+G12 staging image like its copier does.
 """
 
 import struct
 
-from amlboot import boot, usb
+from amlboot import boot, stage, usb
 
 
 class FakeEndpoint:
@@ -30,6 +31,7 @@ class FakeUsb:
     def __init__(self, bl2_addr=0xD9000000, dram_mb=0x800):
         self.log = []
         self.mem = {}
+        self.rom = (2, 2)
         self.stage = (0, 0)
         self.bl2_addr = bl2_addr
         self.dram_mb = dram_mb
@@ -52,7 +54,7 @@ class FakeUsb:
         if rtype == 0xC0:
             self.log.append(("ctrl in", req, value, index, data_or_length))
             if req == usb.REQ_IDENTIFY:
-                return bytes([2, 2, *self.stage, 0, 1, 0, 0])
+                return bytes([*self.rom, *self.stage, 0, 1, 0, 0])
             if req == usb.REQ_READ_MEM:
                 return self.peek(addr, data_or_length)
             if req == usb.REQ_READ_AUX:
@@ -81,6 +83,12 @@ class FakeUsb:
             self._large = [dest + block, size - block, block] if size > block else None
 
     def on_run(self, addr):
+        if addr == stage.WINDOW and self.peek(0xFFFA1000, len(stage.COPIER)) == stage.COPIER:
+            params = 0xFFFA1000 + stage.PARAMS
+            dest, size, _, _ = struct.unpack("<IIII", self.peek(params, 16))
+            self.poke(dest, self.peek(0xFFFA1000 + stage.DATA, size))
+            self.poke(params + 8, struct.pack("<II", 0, stage.DONE))
+            return
         if addr == self.bl2_addr:
             self.stage = (0, 8)
             return

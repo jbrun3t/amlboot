@@ -75,6 +75,17 @@ def test_run_wait(fake):
     assert fake.log[-1][:2] == ("ctrl in", usb.REQ_IDENTIFY)
 
 
+def test_write_is_staged_outside_the_g12_window(fake, tmp_path):
+    fake.rom = (3, 2)
+    f = tmp_path / "blob"
+    f.write_bytes(b"\x55" * 100)
+    assert run("write", "--large", "0xfffc0000", str(f)).exit_code == 0
+    assert fake.peek(0xFFFC0000, 100) == b"\x55" * 100
+    assert fake.ran == [0xFFFA0000]
+    assert run("write", "0xfffa8000", str(f)).exit_code == 0
+    assert fake.ran == [0xFFFA0000]
+
+
 def test_bad_number(fake):
     result = run("read", "zz", "4")
     assert result.exit_code == 2
