@@ -5,6 +5,7 @@ import logging
 
 import click
 
+from amlboot import acs as acs_mod
 from amlboot import boot as boot_mod
 from amlboot import stage, usb
 from amlboot.soc import PROFILES, detect
@@ -136,3 +137,20 @@ def boot(open_device, image, soc, loads):
     profile = PROFILES[soc] if soc else detect(dev)
     boot_mod.boot(dev, profile, image.read(), loads)
 
+
+
+@main.group()
+def acs():
+    """Amlogic board configuration (acs.bin), offline."""
+
+
+@acs.command()
+@click.argument("file", type=click.File("rb"))
+@click.option("--hw-id", type=INT, default=0, show_default=True,
+              help="What the board's hardware ID (bl2r_ flag 0x82 bits) reads; selects its writes.")
+def dump(file, hw_id):
+    """Write the U-Boot SPL board data of a G12 acs.bin, as a devicetree fragment."""
+    try:
+        click.echo(acs_mod.g12_dts(file.read(), hw_id), nl=False)
+    except acs_mod.AcsError as e:
+        raise click.ClickException(str(e)) from e
