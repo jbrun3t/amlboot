@@ -148,9 +148,12 @@ def acs():
 @click.argument("file", type=click.File("rb"))
 @click.option("--hw-id", type=INT, default=0, show_default=True,
               help="What the board's hardware ID (bl2r_ flag 0x82 bits) reads; selects its writes.")
-def dump(file, hw_id):
+@click.option("--entry", type=INT, default=None,
+              help="DRAM settings from the ddrs_ entry N, counted from 1 as Amlogic's BL2 prints "
+                   "it (\"Cfg ... cur: N\"); default: the first LPDDR4 entry.")
+def dump(file, hw_id, entry):
     """Write the U-Boot SPL board data of a G12 acs.bin, as a devicetree fragment."""
     try:
-        click.echo(acs_mod.g12_dts(file.read(), hw_id), nl=False)
+        click.echo(acs_mod.g12_dts(file.read(), hw_id, entry), nl=False)
     except acs_mod.AcsError as e:
         raise click.ClickException(str(e)) from e
