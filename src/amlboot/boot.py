@@ -6,8 +6,9 @@ import struct
 import time
 
 from amlboot.bl2 import RESULT_MAGIC, RUN_DDR_INIT, RUN_FIP, STATUS_PENDING, get_amlc, param_block, write_amlc
+from amlboot import stage
 from amlboot.image import split_gx
-from amlboot.rom import Device
+from amlboot.rom import BLOCK, Device
 from amlboot.soc import AmlcBl2, ParamBlockBl2, Profile
 from amlboot.transport import Error, ProtocolError
 
@@ -47,9 +48,9 @@ def gx_boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: floa
     """Boot to U-Boot through Amlogic's GX BL2; `loads` are (address, data) written to DRAM before."""
     gx = profile.bl2
     bl2, fip = split_gx(image, gx.size)
-    stage = dev.identify().stage
-    if stage != (0, 0):
-        raise ProtocolError(f"device is at stage {stage[0]}.{stage[1]}, not the BootROM")
+    at = dev.identify().stage
+    if at != (0, 0):
+        raise ProtocolError(f"device is at stage {at[0]}.{at[1]}, not the BootROM")
 
     log.info("loading BL2 at %#x", profile.bl2_addr)
     dev.write_mem(profile.bl2_addr, bl2)
@@ -65,7 +66,7 @@ def gx_boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: floa
     dev.write_large(gx.uboot_addr, fip)
     for addr, data in loads:
         log.info("loading %d bytes at %#x", len(data), addr)
-        dev.write_large(addr, data)
+        stage.write(dev, addr, data, profile, BLOCK)
     log.info("starting U-Boot")
     dev.run(gx.param_addr)
 

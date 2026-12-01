@@ -100,20 +100,16 @@ def read(open_device, addr, length, output, large, block):
 @click.option("--large", is_flag=True, help="Use WR_LARGE_MEM bulk blocks instead of 64 B WRITE_MEM transfers.")
 @click.option("--block", type=INT, default=usb.BLOCK, show_default=True,
               help="With --large: bulk block size; the end of FILE goes as one smaller block.")
+@click.option("--soc", type=click.Choice(sorted(PROFILES)),
+              help="SoC family; detected from the ROM version when omitted and the write may be staged.")
 @click.pass_obj
-def write(open_device, addr, file, large, block):
+def write(open_device, addr, file, large, block, soc):
     """Write FILE to memory at ADDR.
 
-    On a G12 ROM, outside its image window, the write is staged: see amlboot.stage.
+    On a G12 ROM, outside its image window, the write is staged (see amlboot.stage) and --large
+    and --block do not apply.
     """
-    dev = open_device()
-    data = file.read()
-    if stage.staged(dev, addr, len(data)):
-        stage.write_staged(dev, PROFILES["g12"], addr, data)
-    elif large:
-        dev.write_large(addr, data, block)
-    else:
-        dev.write_mem(addr, data)
+    stage.write(open_device(), addr, file.read(), PROFILES[soc] if soc else None, block if large else None)
 
 
 @main.command()

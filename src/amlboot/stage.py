@@ -38,17 +38,22 @@ def _outside(profile: Profile, addr: int, length: int) -> bool:
     return not (start <= addr and addr + length <= end)
 
 
-def staged(dev: Device, addr: int, length: int, profile: Profile | None = None) -> bool:
-    """Whether a write of `length` bytes at `addr` goes through the copier: outside the image
-    window of `profile`, detected when not given.
+def write(dev: Device, addr: int, data: bytes, profile: Profile | None = None, block: int | None = None) -> None:
+    """Write `data` at `addr` the way the ROM of `profile`'s family takes it.
 
-    Detection costs an IDENTIFY: it is skipped when no family would stage this write.
+    Outside the family's image window the write is staged, in the copier's own transfers whatever
+    `block`. Otherwise it is WR_LARGE_MEM in `block`-byte blocks, or WRITE_MEM without `block`.
+    Without `profile`, the family is detected, at the cost of an IDENTIFY, only when some family
+    would stage this write.
     """
-    if profile is None:
-        if not any(_outside(p, addr, length) for p in PROFILES.values()):
-            return False
+    if profile is None and any(_outside(p, addr, len(data)) for p in PROFILES.values()):
         profile = detect(dev)
-    return _outside(profile, addr, length)
+    if profile is not None and _outside(profile, addr, len(data)):
+        write_staged(dev, profile, addr, data)
+    elif block:
+        dev.write_large(addr, data, block)
+    else:
+        dev.write_mem(addr, data)
 
 
 def write_staged(dev: Device, profile: Profile, addr: int, data: bytes) -> None:
