@@ -24,7 +24,7 @@ REQ_PASSWORD = 0x35
 KEEP_POWER = 0x10  # RUN_IN_ADDR address bit: keep the USB controller powered for the next stage
 CTRL_MAX = 64  # data of one READ_MEM, WRITE_MEM or FILL_MEM transfer
 LARGE_MAX_BLOCKS = 0xFFFF  # WR/RD_LARGE_MEM carry the block count in the 16-bit wIndex
-BLOCK = 0x1000  # default WR/RD_LARGE_MEM block: larger ones misbehave on the G12 ROM (DESIGN.md)
+BLOCK = 0x1000  # default WR/RD_LARGE_MEM block: larger ones misbehave on the G12 ROM (README.md)
 IDENTIFY_LEN = 8  # IDENTIFY reply; bytes 6-7 are not decoded, their meaning is not known
 
 
@@ -94,7 +94,7 @@ class Device(Transport):
             self.ctrl_out(REQ_FILL_MEM, 0, 0, b"".join(struct.pack("<II", a, v) for a, v in chunk))
 
     def modify_mem(self, op: int, mem: int, data: int = 0, mask: int = 0, mem2: int = 0) -> None:
-        """MODIFY_MEM opcode `op` (0-7); see DESIGN.md for each opcode's operation.
+        """MODIFY_MEM opcode `op` (0-7); see README.md for each opcode's operation.
 
         The GXL ROM faults on this request and resets.
         """

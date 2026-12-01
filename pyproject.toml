@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "amlusb"
 version = "0.1.0"
 description = "Host tool for the Amlogic USB boot protocol"
-readme = "DESIGN.md"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0 OR MIT"
 dependencies = ["click", "pyusb"]
