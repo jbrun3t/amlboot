@@ -2,6 +2,7 @@
 """The `amlboot` command line."""
 
 import logging
+from pathlib import Path
 
 import click
 
@@ -133,6 +134,25 @@ def boot(open_device, image, soc, loads):
     profile = PROFILES[soc] if soc else detect(dev)
     boot_mod.boot(dev, profile, image.read(), loads)
 
+
+@main.command()
+@click.argument("spl_image", metavar="SPL", type=click.File("rb"))
+@click.argument("fit", type=click.File("rb"))
+@click.option("--fit-addr", type=INT, help="DRAM address of the FIT; default: the family's, 0x20000000.")
+@click.option("--fw-dir", type=click.Path(exists=True, file_okay=False, path_type=Path),
+              help="G12: directory of the DDR firmware files lpddr4_1d.fw, lpddr4_2d.fw and piei.fw.")
+@click.option("--load", "loads", type=_Load(), multiple=True, help="Also write FILE to DRAM at ADDR, after the FIT.")
+@click.option("--soc", type=click.Choice(sorted(PROFILES)), help="SoC family; detected from the ROM version when omitted (GX, G12).")
+@click.pass_obj
+def spl(open_device, spl_image, fit, fit_addr, fw_dir, loads, soc):
+    """Boot SPL, a signed U-Boot SPL, and FIT, its U-Boot FIT image.
+
+    The SPL initialises the DRAM and returns to the BootROM; FIT is written to DRAM, then the SPL
+    runs again and boots it from RAM. -v logs each step with its time.
+    """
+    dev = open_device()
+    profile = PROFILES[soc] if soc else detect(dev)
+    boot_mod.spl_boot(dev, profile, spl_image.read(), fit.read(), fit_addr, fw_dir, loads)
 
 
 @main.group()

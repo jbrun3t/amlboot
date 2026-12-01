@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
-"""Boot flows: load BL2 through the BootROM, then feed it the rest of `u-boot.bin`."""
+"""Boot flows: Amlogic's BL2 and the rest of `u-boot.bin`, or a U-Boot SPL and its FIT, through
+the BootROM."""
 
 import logging
 import struct
 import time
+from pathlib import Path
 
 from amlboot.bl2 import RESULT_MAGIC, RUN_DDR_INIT, RUN_FIP, STATUS_PENDING, get_amlc, param_block, write_amlc
 from amlboot import stage
 from amlboot.image import split_gx
 from amlboot.rom import BLOCK, Device
 from amlboot.soc import AmlcBl2, ParamBlockBl2, Profile
-from amlboot.transport import Error, ProtocolError
+from amlboot.transport import Error, ProtocolError, Timeout
 
 log = logging.getLogger(__name__)
 
@@ -96,3 +98,47 @@ def boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: float =
             if loads:
                 raise Error(f"--load is not supported on {profile.name}")
             g12_boot(dev, profile, image, timeout)
+
+
+def spl_boot(
+    dev: Device, profile: Profile, spl: bytes, fit: bytes, fit_addr: int | None = None,
+    fw_dir: Path | None = None, loads=(),
+) -> None:
+    """Boot `spl`, a signed U-Boot SPL, and `fit`, its U-Boot FIT image.
+
+    The SPL initialises the DRAM and returns to the BootROM; the FIT goes to DRAM at `fit_addr`
+    (default: the family's), `loads` (address, data) with it; then the SPL runs again and boots
+    the FIT from RAM. If the family's SPL takes DDR firmware files, they come from `fw_dir`.
+    Each step is logged at INFO level with its time.
+    """
+    if profile.spl is None:
+        raise Error(f"no SPL flow for {profile.name}")
+    if profile.spl.firmware and fw_dir is None:
+        raise Error(f"the {profile.name} SPL needs its DDR firmware directory")
+    firmware = [(addr, name, (Path(fw_dir) / name).read_bytes()) for addr, name in profile.spl.firmware]
+    fit_addr = profile.spl.fit_addr if fit_addr is None else fit_addr
+    t0 = time.monotonic()
+
+    def step(msg, *args):
+        log.info("%7.3f s: " + msg, time.monotonic() - t0, *args)
+
+    for addr, name, data in firmware:
+        stage.write(dev, addr, data, profile)
+        step("%s written at %#x", name, addr)
+    stage.write(dev, profile.bl2_addr, spl, profile)
+    step("SPL written at %#x (%d bytes)", profile.bl2_addr, len(spl))
+    try:
+        dev.run(profile.bl2_addr, wait=True)
+    except Timeout as e:
+        raise Timeout(f"the BootROM did not answer within {dev.timeout} s of the SPL run") from e
+    step("SPL returned to the BootROM")
+    stage.write(dev, fit_addr, fit, profile, profile.spl.block)
+    step("FIT written at %#x (%d bytes)", fit_addr, len(fit))
+    for addr, data in loads:
+        stage.write(dev, addr, data, profile, profile.spl.block)
+        step("%d bytes written at %#x", len(data), addr)
+    # The G12 ROM checks the image again on this run, and the first run changed its data.
+    stage.write(dev, profile.bl2_addr, spl, profile)
+    step("SPL written again")
+    dev.run(profile.bl2_addr)
+    step("SPL run again")

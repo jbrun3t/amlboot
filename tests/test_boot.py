@@ -3,7 +3,7 @@ import struct
 
 import pytest
 
-from amlboot import bl2, boot, rom, usb
+from amlboot import bl2, boot, rom, stage, usb
 from amlboot.image import split_gx
 from amlboot.soc import PROFILES, detect
 from fake import FakeUsb
@@ -111,3 +111,69 @@ def test_detect():
     fake.rom = (3, 1)
     with pytest.raises(usb.Error, match="--soc"):
         detect(fake.device())
+
+
+def transfers(fake):
+    """The requests sent, a WRITE_MEM split in several transfers counting once."""
+    out = []
+    for e in fake.log:
+        if e[0] == "ctrl out" and e[1] == rom.REQ_WRITE_MEM:
+            if not out or out[-1][0] != "write":
+                out.append(("write", e[2] << 16 | e[3]))
+        elif e[0] == "ctrl out" and e[1] == rom.REQ_RUN_IN_ADDR:
+            out.append(("run", e[2] << 16 | e[3]))
+        elif e[0] == "ctrl out" and e[1] == rom.REQ_WR_LARGE_MEM:
+            out.append(("large", struct.unpack("<I", e[4][:4])[0], e[2]))
+        elif e[0] == "ctrl in" and e[1] == rom.REQ_IDENTIFY:
+            out.append(("identify",))
+    return out
+
+
+def test_spl_boot_gx():
+    fake = FakeUsb()
+    gx = PROFILES["gx"]
+    spl, fit, script = bytes(range(256)) * 0x20, b"\x5a" * 0x1001, b"boot"
+    boot.spl_boot(fake.device(), gx, spl, fit, loads=[(0x08000000, script)])
+
+    assert transfers(fake) == [
+        ("write", gx.bl2_addr),
+        ("run", gx.bl2_addr), ("identify",),  # a single IDENTIFY waits for the SPL
+        ("large", 0x20000000, 64),
+        ("large", 0x20001000, 4),  # the rest of the FIT, completed to a word
+        ("large", 0x08000000, 4),
+        ("write", gx.bl2_addr),
+        ("run", gx.bl2_addr),
+    ]
+    assert fake.peek(0x20000000, len(fit)) == fit
+    assert fake.peek(0x08000000, len(script)) == script
+
+
+def test_spl_boot_g12(tmp_path):
+    g12 = PROFILES["g12"]
+    fake = FakeUsb(bl2_addr=g12.bl2_addr)
+    for i, (_, name) in enumerate(g12.spl.firmware):
+        (tmp_path / name).write_bytes(bytes([i + 1]) * 0x100)
+    spl, fit = b"\x11" * 0x8000, b"\x22" * (stage.CHUNK + 4)
+    boot.spl_boot(fake.device(), g12, spl, fit, 0x08000000, tmp_path, [(0x09000000, b"\x33" * 8)])
+
+    window = g12.bl2_addr
+    staged = [("large", window, rom.BLOCK), ("run", window), ("identify",)]
+    assert transfers(fake) == (
+        staged * 3  # the DDR firmware files
+        + [("write", window), ("run", window), ("identify",)]
+        + staged * 2  # the FIT, in two chunks
+        + staged  # the --load
+        + [("write", window), ("run", window)]
+    )
+    for i, (addr, _) in enumerate(g12.spl.firmware):
+        assert fake.peek(addr, 0x100) == bytes([i + 1]) * 0x100
+    assert fake.peek(0x08000000, len(fit)) == fit
+    assert fake.peek(0x09000000, 8) == b"\x33" * 8
+    assert fake.peek(window, len(spl)) == spl
+
+
+def test_spl_boot_g12_needs_the_firmware():
+    with pytest.raises(usb.Error, match="firmware"):
+        boot.spl_boot(FakeUsb().device(), PROFILES["g12"], b"", b"")
+    with pytest.raises(usb.Error, match="no SPL flow"):
+        boot.spl_boot(FakeUsb().device(), PROFILES["axg"], b"", b"")

@@ -100,3 +100,15 @@ def test_errors_are_reported(monkeypatch):
     result = run("identify")
     assert result.exit_code == 1
     assert "no 1b8e device" in result.output
+
+
+def test_spl(fake, tmp_path):
+    spl, fit, script = tmp_path / "spl", tmp_path / "fit", tmp_path / "script"
+    spl.write_bytes(b"\x11" * 0x100)
+    fit.write_bytes(b"\x22" * 0x100)
+    script.write_bytes(b"\x33" * 8)
+    result = run("spl", str(spl), str(fit), "--fit-addr", "0x08000000", "--load", f"0x09000000:{script}")
+    assert result.exit_code == 0, result.output
+    assert fake.ran == [0xD9000000, 0xD9000000]
+    assert fake.peek(0x08000000, 0x100) == b"\x22" * 0x100
+    assert fake.peek(0x09000000, 8) == b"\x33" * 8
