@@ -4,8 +4,8 @@
 import struct
 from dataclasses import dataclass
 
-from amlboot.rom import Device
-from amlboot.transport import ProtocolError
+from amlusb.rom import Device
+from amlusb.transport import ProtocolError
 
 # GX parameter block words
 PARAM_BLOCK_SIZE = 32  # 8 words

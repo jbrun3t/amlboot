@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 OR MIT -->
 
-# amlboot: a host tool for the Amlogic USB boot protocol
+# amlusb: a host tool for the Amlogic USB boot protocol
 
 Boots Amlogic SoCs over the BootROM USB protocol, either through Amlogic's BL2 with a plain
 `u-boot.bin` or through a U-Boot SPL with its FIT, and gives raw access to that protocol's
 primitives. Also decodes a G12 board's Amlogic ACS into U-Boot SPL board data, offline. Host side
 only; ships no vendor blobs.
 
-Packaging: hatchling, `src/` layout, one `amlboot` console script. CLI: click. USB: pyusb.
+Packaging: hatchling, `src/` layout, one `amlusb` console script. CLI: click. USB: pyusb.
 Licence: `Apache-2.0 OR MIT`, stated in each file's SPDX tag.
 
 Each protocol fact carries its provenance:
@@ -148,7 +148,7 @@ the cost of one IDENTIFY, only when the write lies outside the G12 window.
 ## 6. U-Boot SPL flow
 
 The U-Boot SPL replaces Amlogic's BL2: it initialises the DRAM, returns to the ROM's USB loop,
-and on its second run boots the FIP image from RAM. `amlboot spl` does, in order:
+and on its second run boots the FIP image from RAM. `amlusb spl` does, in order:
 
 | Step | GX | G12 |
 |------|----|-----|
@@ -207,13 +207,13 @@ identifies the family **[hw]**. Boards never appear in the tool.
 ## 10. CLI
 
 ```
-amlboot identify
-amlboot read  ADDR LEN [-o FILE] [--large [--block N]]   # hexdump, or raw bytes to FILE
-amlboot write ADDR FILE [--large [--block N]] [--soc gx|axg|g12]   # staged outside the G12 window
-amlboot run   ADDR [--no-keep-power] [--wait]   # --wait: until the code returns to the ROM
-amlboot boot  u-boot.bin [--soc gx|axg|g12] [--load ADDR:FILE ...]
-amlboot spl   SPL FIT [--fit-addr ADDR] [--fw-dir DIR] [--load ADDR:FILE ...] [--soc gx|axg|g12]
-amlboot acs dump acs.bin [--hw-id N] [--entry N]
+amlusb identify
+amlusb read  ADDR LEN [-o FILE] [--large [--block N]]   # hexdump, or raw bytes to FILE
+amlusb write ADDR FILE [--large [--block N]] [--soc gx|axg|g12]   # staged outside the G12 window
+amlusb run   ADDR [--no-keep-power] [--wait]   # --wait: until the code returns to the ROM
+amlusb boot  u-boot.bin [--soc gx|axg|g12] [--load ADDR:FILE ...]
+amlusb spl   SPL FIT [--fit-addr ADDR] [--fw-dir DIR] [--load ADDR:FILE ...] [--soc gx|axg|g12]
+amlusb acs dump acs.bin [--hw-id N] [--entry N]
 ```
 
 Global options: `--device BUS-PORT`, `--timeout`, `-v` (python `logging`). FILL, MODIFY, AUX and
@@ -239,4 +239,4 @@ PASSWORD are library calls only.
   - AXG (no board);
   - PASSWORD (the potato is not locked);
   - MODIFY_MEM (faults the GXL ROM);
-  - `amlboot spl` itself: its steps are the lab loaders'.
+  - `amlusb spl` itself: its steps are the lab loaders'.

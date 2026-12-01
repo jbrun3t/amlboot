@@ -3,8 +3,8 @@
 
 from dataclasses import dataclass
 
-from amlboot.rom import BLOCK, Device
-from amlboot.transport import Error
+from amlusb.rom import BLOCK, Device
+from amlusb.transport import Error
 
 
 @dataclass(frozen=True)
@@ -40,7 +40,7 @@ class Spl:
 class Profile:
     """A SoC family. The ROM loads its boot image at `bl2_addr` and runs it there.
 
-    `window` is the ROM's image window: writes outside it are staged (amlboot.stage). Without
+    `window` is the ROM's image window: writes outside it are staged (amlusb.stage). Without
     one, every write is direct.
     """
 

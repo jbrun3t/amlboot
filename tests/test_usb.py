@@ -5,8 +5,8 @@ import struct
 import pytest
 import usb.core
 
-from amlboot import bl2, rom
-from amlboot import usb as aml
+from amlusb import bl2, rom
+from amlusb import usb as aml
 from fake import FakeUsb
 
 

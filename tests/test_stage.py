@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from amlboot import image, rom, stage, usb
-from amlboot.soc import PROFILES
+from amlusb import image, rom, stage, usb
+from amlusb.soc import PROFILES
 from fake import FakeUsb
 
 G12 = PROFILES["g12"]

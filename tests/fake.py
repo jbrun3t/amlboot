@@ -8,8 +8,8 @@ G12 staging image like its copier does.
 
 import struct
 
-from amlboot import bl2, rom, stage, usb
-from amlboot.soc import PROFILES
+from amlusb import bl2, rom, stage, usb
+from amlusb.soc import PROFILES
 
 
 class FakeEndpoint:

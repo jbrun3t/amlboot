@@ -4,7 +4,7 @@
 import hashlib
 import struct
 
-from amlboot.transport import Error
+from amlusb.transport import Error
 
 AML_MAGIC = b"@AML"
 AML_MAGIC_OFFSET = 0x10

@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
-"""The `amlboot` command line."""
+"""The `amlusb` command line."""
 
 import logging
 from pathlib import Path
 
 import click
 
-from amlboot import acs as acs_mod
-from amlboot import boot as boot_mod
-from amlboot import stage, usb
-from amlboot.soc import PROFILES, detect
-from amlboot.usb import Device, Error
+from amlusb import acs as acs_mod
+from amlusb import boot as boot_mod
+from amlusb import stage, usb
+from amlusb.soc import PROFILES, detect
+from amlusb.usb import Device, Error
 
 
 class _Int(click.ParamType):
@@ -107,7 +107,7 @@ def read(open_device, addr, length, output, large, block):
 def write(open_device, addr, file, large, block, soc):
     """Write FILE to memory at ADDR.
 
-    On a G12 ROM, outside its image window, the write is staged (see amlboot.stage) and --large
+    On a G12 ROM, outside its image window, the write is staged (see amlusb.stage) and --large
     and --block do not apply.
     """
     stage.write(open_device(), addr, file.read(), PROFILES[soc] if soc else None, block if large else None)

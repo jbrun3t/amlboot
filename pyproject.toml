@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "amlboot"
+name = "amlusb"
 version = "0.1.0"
 description = "Host tool for the Amlogic USB boot protocol"
 readme = "DESIGN.md"
@@ -15,7 +15,7 @@ dependencies = ["click", "pyusb"]
 test = ["pytest"]
 
 [project.scripts]
-amlboot = "amlboot.cli:main"
+amlusb = "amlusb.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

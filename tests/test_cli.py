@@ -2,7 +2,7 @@
 import pytest
 from click.testing import CliRunner
 
-from amlboot import cli, rom, usb
+from amlusb import cli, rom, usb
 from fake import FakeUsb
 
 

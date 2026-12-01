@@ -3,9 +3,9 @@ import struct
 
 import pytest
 
-from amlboot import bl2, boot, rom, stage, usb
-from amlboot.image import split_gx
-from amlboot.soc import PROFILES, detect
+from amlusb import bl2, boot, rom, stage, usb
+from amlusb.image import split_gx
+from amlusb.soc import PROFILES, detect
 from fake import FakeUsb
 
 GX_BL2_SIZE = PROFILES["gx"].bl2.size

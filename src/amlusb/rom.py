@@ -5,7 +5,7 @@ import logging
 import struct
 from dataclasses import dataclass
 
-from amlboot.transport import ProtocolError, Transport
+from amlusb.transport import ProtocolError, Transport
 
 log = logging.getLogger(__name__)
 

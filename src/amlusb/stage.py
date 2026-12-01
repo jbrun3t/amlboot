@@ -13,10 +13,10 @@ About 45 ms per chunk (measured on an AML-S905D3-CC).
 
 import struct
 
-from amlboot.image import G12_PAYLOAD_OFFSET, G12_PAYLOAD_SIZE, g12_image
-from amlboot.rom import BLOCK, Device
-from amlboot.soc import PROFILES, Profile, detect
-from amlboot.transport import ProtocolError
+from amlusb.image import G12_PAYLOAD_OFFSET, G12_PAYLOAD_SIZE, g12_image
+from amlusb.rom import BLOCK, Device
+from amlusb.soc import PROFILES, Profile, detect
+from amlusb.transport import ProtocolError
 
 # g12_stage.S, linked at 0xfffa1000
 COPIER = bytes.fromhex(

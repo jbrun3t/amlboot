@@ -7,14 +7,14 @@ import struct
 import time
 from pathlib import Path
 
-from amlboot import stage
-from amlboot.bl2 import (
+from amlusb import stage
+from amlusb.bl2 import (
     PARAM_BLOCK_SIZE, RESULT_MAGIC, RUN_DDR_INIT, RUN_FIP, STATUS_PENDING, get_amlc, param_block, write_amlc,
 )
-from amlboot.image import split_gx
-from amlboot.rom import BLOCK, Device
-from amlboot.soc import AmlcBl2, ParamBlockBl2, Profile
-from amlboot.transport import Error, ProtocolError, Timeout
+from amlusb.image import split_gx
+from amlusb.rom import BLOCK, Device
+from amlusb.soc import AmlcBl2, ParamBlockBl2, Profile
+from amlusb.transport import Error, ProtocolError, Timeout
 
 log = logging.getLogger(__name__)
 

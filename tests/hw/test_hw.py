@@ -13,9 +13,9 @@ import time
 import pytest
 import usb.core
 
-from amlboot import boot
-from amlboot.soc import PROFILES, detect
-from amlboot.usb import VENDOR_ID, Device
+from amlusb import boot
+from amlusb.soc import PROFILES, detect
+from amlusb.usb import VENDOR_ID, Device
 
 pytestmark = pytest.mark.hw
 
