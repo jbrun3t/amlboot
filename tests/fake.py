@@ -9,6 +9,7 @@ G12 staging image like its copier does.
 import struct
 
 from amlboot import bl2, rom, stage, usb
+from amlboot.soc import PROFILES
 
 
 class FakeEndpoint:
@@ -83,7 +84,7 @@ class FakeUsb:
             self._large = [dest + block, size - block, block] if size > block else None
 
     def on_run(self, addr):
-        if addr == stage.WINDOW and self.peek(0xFFFA1000, len(stage.COPIER)) == stage.COPIER:
+        if addr == PROFILES["g12"].bl2_addr and self.peek(0xFFFA1000, len(stage.COPIER)) == stage.COPIER:
             params = 0xFFFA1000 + stage.PARAMS
             dest, size, _, _ = struct.unpack("<IIII", self.peek(params, 16))
             self.poke(dest, self.peek(0xFFFA1000 + stage.DATA, size))

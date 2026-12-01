@@ -4,9 +4,11 @@ import struct
 import pytest
 
 from amlboot import bl2, boot, rom, usb
-from amlboot.image import GX_BL2_SIZE, split_gx
+from amlboot.image import split_gx
 from amlboot.soc import PROFILES, detect
 from fake import FakeUsb
+
+GX_BL2_SIZE = PROFILES["gx"].bl2.size
 
 
 def gx_image(fip_size=0x1000):
@@ -27,11 +29,11 @@ def test_param_blocks():
 
 def test_split_gx():
     image = gx_image()
-    assert split_gx(image) == (image[:GX_BL2_SIZE], image[GX_BL2_SIZE:])
+    assert split_gx(image, GX_BL2_SIZE) == (image[:GX_BL2_SIZE], image[GX_BL2_SIZE:])
     with pytest.raises(usb.Error, match="@AML"):
-        split_gx(bytes(len(image)))
+        split_gx(bytes(len(image)), GX_BL2_SIZE)
     with pytest.raises(usb.Error, match="too small"):
-        split_gx(image[:GX_BL2_SIZE])
+        split_gx(image[:GX_BL2_SIZE], GX_BL2_SIZE)
 
 
 def test_gx_boot_sequence():
@@ -41,12 +43,12 @@ def test_gx_boot_sequence():
     payload = b"script"
     boot.boot(fake.device(), profile, image, [(0x08000000, payload)])
 
-    assert fake.ran == [profile.bl2_addr, profile.param_addr, profile.param_addr]
+    assert fake.ran == [profile.bl2_addr, profile.bl2.param_addr, profile.bl2.param_addr]
     assert fake.peek(profile.bl2_addr, GX_BL2_SIZE) == image[:GX_BL2_SIZE]
-    assert fake.peek(profile.uboot_addr, 0x1000) == image[GX_BL2_SIZE:]
+    assert fake.peek(profile.bl2.uboot_addr, 0x1000) == image[GX_BL2_SIZE:]
     assert fake.peek(0x08000000, len(payload)) == payload
-    block = struct.unpack("<8I", fake.peek(profile.param_addr, 32))
-    assert block[2] == bl2.RUN_FIP and block[7] == profile.uboot_addr
+    block = struct.unpack("<8I", fake.peek(profile.bl2.param_addr, 32))
+    assert block[2] == bl2.RUN_FIP and block[7] == profile.bl2.uboot_addr
 
     # The DDR-init block is written before BL2 starts; the run-FIP block only after DDR init.
     kinds = []
@@ -71,7 +73,7 @@ def test_gx_boot_reports_a_bl2_error():
 
     def ddr_fails(addr):
         original(addr)
-        if addr == PROFILES["gx"].param_addr:
+        if addr == PROFILES["gx"].bl2.param_addr:
             words = list(struct.unpack("<8I", fake.peek(addr, 32)))
             words[3] = 0xE5
             fake.poke(addr, struct.pack("<8I", *words))
@@ -103,7 +105,9 @@ def test_g12_rejects_loads():
 
 def test_detect():
     fake = FakeUsb()
-    fake.poke(0xC8100240, struct.pack("<I", 5))
     assert detect(fake.device()) is PROFILES["gx"]
+    fake.rom = (3, 2)
+    assert detect(fake.device()) is PROFILES["g12"]
+    fake.rom = (3, 1)
     with pytest.raises(usb.Error, match="--soc"):
-        detect(FakeUsb().device())
+        detect(fake.device())

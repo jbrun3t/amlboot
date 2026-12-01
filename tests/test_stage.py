@@ -5,7 +5,10 @@ import struct
 import pytest
 
 from amlboot import image, rom, stage, usb
+from amlboot.soc import PROFILES
 from fake import FakeUsb
+
+G12 = PROFILES["g12"]
 
 
 def test_g12_image_layout_and_digest():
@@ -27,16 +30,16 @@ def test_write_staged_copies_chunk_by_chunk():
     fake = FakeUsb()
     data = bytes(range(256)) * ((stage.CHUNK * 2 + 100) // 256 + 1)
     data = data[: stage.CHUNK * 2 + 100]
-    stage.write_staged(fake.device(), 0xFFFC0000, data)
+    stage.write_staged(fake.device(), G12, 0xFFFC0000, data)
     assert fake.peek(0xFFFC0000, len(data)) == data
     assert fake.peek(0xFFFC0000 + len(data), 4) == bytes(4)
-    assert fake.ran == [stage.WINDOW] * 3
+    assert fake.ran == [G12.bl2_addr] * 3
     assert {r[2] for r in fake.requests(rom.REQ_WR_LARGE_MEM)} == {4096}
 
 
 def test_write_staged_refuses_the_window():
     with pytest.raises(usb.ProtocolError):
-        stage.write_staged(FakeUsb().device(), 0xFFFAF000, bytes(0x2000))
+        stage.write_staged(FakeUsb().device(), G12, 0xFFFAF000, bytes(0x2000))
 
 
 def test_write_staged_reports_a_bad_copy(monkeypatch):
@@ -49,4 +52,4 @@ def test_write_staged_reports_a_bad_copy(monkeypatch):
 
     monkeypatch.setattr(fake, "on_run", corrupt)
     with pytest.raises(usb.ProtocolError, match="3 bytes differ"):
-        stage.write_staged(fake.device(), 0x01000000, b"abcd")
+        stage.write_staged(fake.device(), G12, 0x01000000, b"abcd")

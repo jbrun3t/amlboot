@@ -8,13 +8,10 @@ import time
 from amlboot.bl2 import RESULT_MAGIC, RUN_DDR_INIT, RUN_FIP, STATUS_PENDING, get_amlc, param_block, write_amlc
 from amlboot.image import split_gx
 from amlboot.rom import Device
-from amlboot.soc import Profile
+from amlboot.soc import AmlcBl2, ParamBlockBl2, Profile
 from amlboot.transport import Error, ProtocolError
 
 log = logging.getLogger(__name__)
-
-G12_BL2_SIZE = 0x10000
-
 
 def _poll(what: str, timeout: float, probe):
     """Call `probe` until it returns non-None; USB errors while the device is busy are retried."""
@@ -47,36 +44,38 @@ def _run_param_block(dev: Device, addr: int, timeout: float) -> list[int]:
 
 
 def gx_boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: float = 10.0) -> None:
-    """Boot a GX-flow SoC to U-Boot; `loads` are (address, data) written to DRAM before."""
-    bl2, fip = split_gx(image)
+    """Boot to U-Boot through Amlogic's GX BL2; `loads` are (address, data) written to DRAM before."""
+    gx = profile.bl2
+    bl2, fip = split_gx(image, gx.size)
     stage = dev.identify().stage
     if stage != (0, 0):
         raise ProtocolError(f"device is at stage {stage[0]}.{stage[1]}, not the BootROM")
 
     log.info("loading BL2 at %#x", profile.bl2_addr)
     dev.write_mem(profile.bl2_addr, bl2)
-    dev.write_large(profile.param_addr, param_block(RUN_DDR_INIT), block=32)
+    dev.write_large(gx.param_addr, param_block(RUN_DDR_INIT), block=32)
     dev.run(profile.bl2_addr)
     _poll("BL2 to answer", timeout, lambda: True if dev.identify().stage == (0, 8) else None)
 
-    words = _run_param_block(dev, profile.param_addr, timeout)
+    words = _run_param_block(dev, gx.param_addr, timeout)
     log.info("DDR initialised: %d MiB", words[6])
 
-    dev.write_large(profile.param_addr, param_block(RUN_FIP, 1, profile.uboot_addr), block=32)
-    log.info("loading the FIP at %#x", profile.uboot_addr)
-    dev.write_large(profile.uboot_addr, fip)
+    dev.write_large(gx.param_addr, param_block(RUN_FIP, 1, gx.uboot_addr), block=32)
+    log.info("loading the FIP at %#x", gx.uboot_addr)
+    dev.write_large(gx.uboot_addr, fip)
     for addr, data in loads:
         log.info("loading %d bytes at %#x", len(data), addr)
         dev.write_large(addr, data)
     log.info("starting U-Boot")
-    dev.run(profile.param_addr)
+    dev.run(gx.param_addr)
 
 
 def g12_boot(dev: Device, profile: Profile, image: bytes, timeout: float = 10.0) -> None:
-    """Boot a G12-flow SoC: BL2 pulls the rest of the image through AMLC requests."""
+    """Boot to U-Boot through Amlogic's G12 BL2: it pulls the rest of the image through AMLC
+    requests."""
     dev.identify()
     log.info("loading BL2 at %#x", profile.bl2_addr)
-    dev.write_large(profile.bl2_addr, image[:G12_BL2_SIZE], block=4096)
+    dev.write_large(profile.bl2_addr, image[: profile.bl2.size], block=4096)
     dev.run(profile.bl2_addr)
     req = _poll("the first AMLC request", timeout, lambda: get_amlc(dev))
     while True:
@@ -88,9 +87,11 @@ def g12_boot(dev: Device, profile: Profile, image: bytes, timeout: float = 10.0)
 
 
 def boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: float = 10.0) -> None:
-    if profile.flow == "gx":
-        gx_boot(dev, profile, image, loads, timeout)
-    elif loads:
-        raise Error(f"--load is not supported on {profile.name}")
-    else:
-        g12_boot(dev, profile, image, timeout)
+    """Boot `image`, a plain u-boot.bin, through Amlogic's BL2 in the protocol of `profile`'s BL2."""
+    match profile.bl2:
+        case ParamBlockBl2():
+            gx_boot(dev, profile, image, loads, timeout)
+        case AmlcBl2():
+            if loads:
+                raise Error(f"--load is not supported on {profile.name}")
+            g12_boot(dev, profile, image, timeout)

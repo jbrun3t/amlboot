@@ -13,13 +13,10 @@ About 45 ms per chunk (measured on an AML-S905D3-CC).
 
 import struct
 
-from amlboot.image import G12_PAYLOAD_SIZE, g12_image
+from amlboot.image import G12_PAYLOAD_OFFSET, G12_PAYLOAD_SIZE, g12_image
 from amlboot.rom import Device
+from amlboot.soc import PROFILES, Profile, detect
 from amlboot.transport import ProtocolError
-
-WINDOW = 0xFFFA0000
-WINDOW_END = 0xFFFB0000
-_CODE = 0xFFFA1000
 
 # g12_stage.S, linked at 0xfffa1000
 COPIER = bytes.fromhex(
@@ -32,33 +29,45 @@ PARAMS = 0xC0
 DATA = 0x100
 CHUNK = G12_PAYLOAD_SIZE - DATA
 DONE = 0x454E4F44
-# ROM 3.2 on G12B and SM1, 2.x on GX. AXG's ROM version is not known: if it also reports 3.x, its
-# writes would be staged through the G12 window, which is not AXG's (its BL2 runs at 0xfffc0000).
-G12_ROM_MAJOR = 3
 
 
-def staged(dev: Device, addr: int, length: int) -> bool:
-    """Whether a write of `length` bytes at `addr` goes through the copier: on a G12 ROM, outside
-    the image window."""
-    in_window = WINDOW <= addr and addr + length <= WINDOW_END
-    return not in_window and dev.identify().rom[0] == G12_ROM_MAJOR
+def _outside(profile: Profile, addr: int, length: int) -> bool:
+    if profile.window is None:
+        return False
+    start, end = profile.window
+    return not (start <= addr and addr + length <= end)
 
 
-def write_staged(dev: Device, addr: int, data: bytes) -> None:
-    """Write `data` at `addr`, a chunk per ROM run of the copier.
+def staged(dev: Device, addr: int, length: int, profile: Profile | None = None) -> bool:
+    """Whether a write of `length` bytes at `addr` goes through the copier: outside the image
+    window of `profile`, detected when not given.
+
+    Detection costs an IDENTIFY: it is skipped when no family would stage this write.
+    """
+    if profile is None:
+        if not any(_outside(p, addr, length) for p in PROFILES.values()):
+            return False
+        profile = detect(dev)
+    return _outside(profile, addr, length)
+
+
+def write_staged(dev: Device, profile: Profile, addr: int, data: bytes) -> None:
+    """Write `data` at `addr`, a chunk per ROM run of the copier from `profile`'s image window.
 
     The window holds the copier image while it runs, so `addr` must lie outside it.
     """
     data = bytes(data)
-    if addr < WINDOW_END and addr + len(data) > WINDOW:
+    start, end = profile.window
+    if addr < end and addr + len(data) > start:
         raise ProtocolError(f"staged write {addr:#x}+{len(data):#x} overlaps the image window")
+    params = start + G12_PAYLOAD_OFFSET + PARAMS
     for off in range(0, len(data), CHUNK):
         chunk = data[off : off + CHUNK]
         payload = bytearray(COPIER.ljust(DATA, b"\0"))
         struct.pack_into("<IIII", payload, PARAMS, addr + off, len(chunk), 0xFFFFFFFF, 0)
-        dev.write_large(WINDOW, g12_image(bytes(payload) + chunk), block=4096)
-        dev.run(WINDOW, wait=True)
-        _, _, differ, done = struct.unpack("<IIII", dev.read_mem(_CODE + PARAMS, 16))
+        dev.write_large(start, g12_image(bytes(payload) + chunk), block=4096)
+        dev.run(start, wait=True)
+        _, _, differ, done = struct.unpack("<IIII", dev.read_mem(params, 16))
         if done != DONE or differ:
             raise ProtocolError(
                 f"staged write at {addr + off:#x}: " + (f"{differ} bytes differ" if done == DONE else "copier did not finish")

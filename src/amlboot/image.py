@@ -6,7 +6,6 @@ import struct
 
 from amlboot.transport import Error
 
-GX_BL2_SIZE = 0xC000
 AML_MAGIC = b"@AML"
 AML_MAGIC_OFFSET = 0x10
 
@@ -17,13 +16,14 @@ _HEADER_SIZE = 0x40
 _DIGEST_SIZE = 0x200  # the digest region; the SHA-256 is its first 32 bytes
 
 
-def split_gx(image: bytes) -> tuple[bytes, bytes]:
-    """Return the BL2 and FIP parts of a GX `u-boot.bin`, after checking it is one."""
+def split_gx(image: bytes, bl2_size: int) -> tuple[bytes, bytes]:
+    """Return the BL2 (`bl2_size` bytes) and FIP parts of a GX `u-boot.bin`, after checking it is
+    one."""
     if image[AML_MAGIC_OFFSET : AML_MAGIC_OFFSET + 4] != AML_MAGIC:
         raise Error("not an Amlogic boot image: no @AML header")
-    if len(image) <= GX_BL2_SIZE:
-        raise Error(f"image too small: {len(image):#x} bytes, BL2 alone is {GX_BL2_SIZE:#x}")
-    return image[:GX_BL2_SIZE], image[GX_BL2_SIZE:]
+    if len(image) <= bl2_size:
+        raise Error(f"image too small: {len(image):#x} bytes, BL2 alone is {bl2_size:#x}")
+    return image[:bl2_size], image[bl2_size:]
 
 
 def g12_image(payload: bytes) -> bytes:

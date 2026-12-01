@@ -1,42 +1,61 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
-"""Per-family boot addresses, and family detection."""
+"""SoC families: where each loads its boot image, what its BL2 takes, and family detection."""
 
 from dataclasses import dataclass
 
 from amlboot.rom import Device
 from amlboot.transport import Error
 
-GX_GP_CFG0 = 0xC8100240
-GP_CFG0_USB_BOOT = 0x5
+
+@dataclass(frozen=True)
+class ParamBlockBl2:
+    """Amlogic's GX BL2: the first `size` bytes of u-boot.bin; it takes commands as parameter
+    blocks at `param_addr` and boots the FIP, the rest of u-boot.bin, written at `uboot_addr`."""
+
+    size: int
+    param_addr: int
+    uboot_addr: int
+
+
+@dataclass(frozen=True)
+class AmlcBl2:
+    """Amlogic's G12 BL2: the first `size` bytes of u-boot.bin; it pulls the rest with AMLC
+    requests."""
+
+    size: int
 
 
 @dataclass(frozen=True)
 class Profile:
-    """Where a family's BL2 runs and how it takes the rest of the image.
+    """A SoC family. The ROM loads its boot image at `bl2_addr` and runs it there.
 
-    `flow` is "gx" (parameter blocks) or "g12" (AMLC requests). The parameter block and
-    U-Boot addresses only apply to the gx flow.
+    `window` is the ROM's image window: writes outside it are staged (amlboot.stage). Without
+    one, every write is direct.
     """
 
     name: str
-    flow: str
     bl2_addr: int
-    param_addr: int = 0
-    uboot_addr: int = 0
+    bl2: ParamBlockBl2 | AmlcBl2
+    window: tuple[int, int] | None = None
 
 
 PROFILES = {
-    "gx": Profile("gx", "gx", 0xD9000000, 0xD900C000, 0x0200C000),
-    "axg": Profile("axg", "gx", 0xFFFC0000, 0xFFFCC000, 0x0200C000),
-    "g12": Profile("g12", "g12", 0xFFFA0000),
+    "gx": Profile("gx", 0xD9000000, ParamBlockBl2(0xC000, 0xD900C000, 0x0200C000)),
+    "axg": Profile("axg", 0xFFFC0000, ParamBlockBl2(0xC000, 0xFFFCC000, 0x0200C000)),
+    "g12": Profile("g12", 0xFFFA0000, AmlcBl2(0x10000), window=(0xFFFA0000, 0xFFFB0000)),
 }
 
 
 def detect(dev: Device) -> Profile:
-    """Recognise a GX device from its GP_CFG0; other families need an explicit choice."""
-    try:
-        if dev.read_u32(GX_GP_CFG0) == GP_CFG0_USB_BOOT:
-            return PROFILES["gx"]
-    except Error:
-        pass
-    raise Error("SoC family not detected, give it with --soc")
+    """The family of `dev`, from its ROM version: 2.x is GX (GXBB 2.0, GXL 2.2 and 2.4), 3.2 is
+    G12 (G12B, SM1).
+
+    The G12A and AXG ROM versions are not known: an AXG reporting 2.x or 3.2 would be taken for
+    GX or G12, whose addresses are not AXG's. Give AXG explicitly.
+    """
+    rom = dev.identify().rom
+    if rom[0] == 2:
+        return PROFILES["gx"]
+    if rom == (3, 2):
+        return PROFILES["g12"]
+    raise Error(f"ROM {rom[0]}.{rom[1]}: SoC family not known, give it with --soc")

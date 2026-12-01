@@ -109,7 +109,7 @@ def write(open_device, addr, file, large, block):
     dev = open_device()
     data = file.read()
     if stage.staged(dev, addr, len(data)):
-        stage.write_staged(dev, addr, data)
+        stage.write_staged(dev, PROFILES["g12"], addr, data)
     elif large:
         dev.write_large(addr, data, block)
     else:
@@ -128,7 +128,7 @@ def run(open_device, addr, keep_power, wait):
 
 @main.command()
 @click.argument("image", type=click.File("rb"))
-@click.option("--soc", type=click.Choice(sorted(PROFILES)), help="SoC family; detected when omitted (GX only).")
+@click.option("--soc", type=click.Choice(sorted(PROFILES)), help="SoC family; detected from the ROM version when omitted (GX, G12).")
 @click.option("--load", "loads", type=_Load(), multiple=True, help="Also write FILE to DRAM at ADDR before U-Boot starts.")
 @click.pass_obj
 def boot(open_device, image, soc, loads):
