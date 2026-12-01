@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 import hashlib
+import shutil
 import struct
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -82,3 +85,17 @@ def test_write_staged_ignores_the_block():
     assert len(fake.requests(rom.REQ_IDENTIFY)) == 1  # the wait of the copier run, no detection
     assert {r[2] for r in fake.requests(rom.REQ_WR_LARGE_MEM)} == {rom.BLOCK}
     assert fake.peek(0x01000000, 8) == b"\x55" * 8
+
+
+@pytest.mark.skipif(
+    not (shutil.which("aarch64-linux-gnu-gcc") and shutil.which("aarch64-linux-gnu-objcopy")),
+    reason="no aarch64-linux-gnu toolchain",
+)
+def test_copier_is_g12_stage_s(tmp_path):
+    # the build commands of the g12_stage.S header
+    source = Path(stage.__file__).with_name("g12_stage.S")
+    elf, binary = tmp_path / "g12_stage.elf", tmp_path / "g12_stage.bin"
+    subprocess.run(["aarch64-linux-gnu-gcc", "-nostdlib", "-static", "-Wl,-Ttext=0xfffa1000",
+                    "-o", elf, source], check=True)
+    subprocess.run(["aarch64-linux-gnu-objcopy", "-O", "binary", "-j", ".text", elf, binary], check=True)
+    assert binary.read_bytes()[: stage.PARAMS] == stage.COPIER.ljust(stage.PARAMS, b"\0")
