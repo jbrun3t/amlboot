@@ -28,10 +28,11 @@ class AmlcBl2:
 @dataclass(frozen=True)
 class Spl:
     """What the U-Boot SPL flow (boot.spl_boot) needs: the default DRAM address of the FIT, and the
-    DDR firmware files the SPL takes from SRAM, as (address, file name)."""
+    DDR firmware area of the U-Boot image, which the SPL takes from SRAM, as (image offset, SRAM
+    address, size)."""
 
     fit_addr: int
-    firmware: tuple[tuple[int, str], ...] = ()
+    firmware: tuple[int, int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -57,11 +58,7 @@ PROFILES = {
     "axg": Profile("axg", 0xFFFC0000, ParamBlockBl2(0xC000, 0xFFFCC000, 0x0200C000)),
     "g12": Profile(
         "g12", 0xFFFA0000, AmlcBl2(0x10000), window=(0xFFFA0000, 0xFFFB0000),
-        spl=Spl(0x20000000, firmware=(
-            (0xFFFC0000, "lpddr4_1d.fw"),
-            (0xFFFCC100, "lpddr4_2d.fw"),
-            (0xFFFD8200, "piei.fw"),
-        )),
+        spl=Spl(0x20000000, firmware=(0x10000, 0xFFFC0000, 0x1C000)),
     ),
 }
 

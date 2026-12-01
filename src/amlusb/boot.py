@@ -5,7 +5,6 @@ the BootROM."""
 import logging
 import struct
 import time
-from pathlib import Path
 
 from amlusb import stage
 from amlusb.bl2 import (
@@ -17,6 +16,8 @@ from amlusb.soc import AmlcBl2, ParamBlockBl2, Profile
 from amlusb.transport import Error, ProtocolError, Timeout
 
 log = logging.getLogger(__name__)
+
+FDT_MAGIC = bytes.fromhex("d00dfeed")  # a FIT is a devicetree blob
 
 
 def _poll(what: str, timeout: float, probe):
@@ -103,31 +104,37 @@ def boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: float =
             g12_boot(dev, profile, image, timeout)
 
 
-def spl_boot(
-    dev: Device, profile: Profile, spl: bytes, fit: bytes, fit_addr: int | None = None,
-    fw_dir: Path | None = None, loads=(),
-) -> None:
-    """Boot `spl`, a signed U-Boot SPL, and `fit`, its U-Boot FIT image.
+def spl_boot(dev: Device, profile: Profile, image: bytes, fit_addr: int | None = None, loads=()) -> None:
+    """Boot `image`, U-Boot's u-boot-meson-with-spl.bin: the signed SPL, on G12 the DDR firmware,
+    then the FIT the SPL boots.
 
     The SPL initialises the DRAM and returns to the BootROM; the FIT goes to DRAM at `fit_addr`
     (default: the family's), `loads` (address, data) with it; then the SPL runs again and boots
-    the FIT from RAM. If the family's SPL takes DDR firmware files, they come from `fw_dir`.
-    Each step is logged at INFO level with its time.
+    the FIT from RAM. Each step is logged at INFO level with its time.
     """
     if profile.spl is None:
         raise Error(f"no SPL flow for {profile.name}")
-    if profile.spl.firmware and fw_dir is None:
-        raise Error(f"the {profile.name} SPL needs its DDR firmware directory")
-    firmware = [(addr, name, (Path(fw_dir) / name).read_bytes()) for addr, name in profile.spl.firmware]
+    spl = image[: profile.bl2.size]  # the BootROM image
+    fit_from = len(spl)
+    firmware = None
+    if profile.spl.firmware:
+        offset, fw_addr, size = profile.spl.firmware
+        firmware = image[offset : offset + size]
+        fit_from = offset + size
+    # the FIT follows on a 512-byte boundary, where the SPL configuration puts it
+    fit_at = next((o for o in range(-(-fit_from // 512) * 512, len(image), 512) if image[o : o + 4] == FDT_MAGIC), None)
+    if fit_at is None:
+        raise Error("no FIT after the SPL: not a u-boot-meson-with-spl.bin")
+    fit = image[fit_at:]
     fit_addr = profile.spl.fit_addr if fit_addr is None else fit_addr
     t0 = time.monotonic()
 
     def step(msg, *args):
         log.info("%7.3f s: " + msg, time.monotonic() - t0, *args)
 
-    for addr, name, data in firmware:
-        stage.write(dev, addr, data, profile)
-        step("%s written at %#x", name, addr)
+    if firmware:
+        stage.write(dev, fw_addr, firmware, profile)
+        step("DDR firmware written at %#x", fw_addr)
     stage.write(dev, profile.bl2_addr, spl, profile)
     step("SPL written at %#x (%d bytes)", profile.bl2_addr, len(spl))
     try:

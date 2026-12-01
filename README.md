@@ -5,7 +5,7 @@
 A host tool for Amlogic SoCs in USB boot mode. It talks to the BootROM over USB to:
 
 - read and write memory and run code, one request at a time;
-- boot a board with a U-Boot SPL and its FIT image;
+- boot a board with U-Boot and its SPL, from the image that goes on an SD card;
 - boot a board with Amlogic's BL2 and a `u-boot.bin`;
 - turn a G12 board's Amlogic board configuration (`acs.bin`) into U-Boot SPL board data, offline.
 
@@ -70,12 +70,13 @@ password: not required, ok
 ### read, write, run
 
 ```
-amlusb read ADDR LENGTH [-o FILE] [--large [--block N]]
+amlusb read ADDR LENGTH [--large [--block N]]
 amlusb write ADDR FILE [--large [--block N]] [--soc FAMILY]
 amlusb run ADDR [--wait] [--no-keep-power]
 ```
 
-- `read` prints a hexdump, or writes the raw bytes to `-o FILE`.
+- `read` writes the bytes to its standard output, as they are: redirect them to a file, or pipe
+  them to `hexdump -C`.
 - Both use 64-byte control transfers by default (`READ_MEM`, `WRITE_MEM`). `--large` uses bulk
   blocks instead (`RD_LARGE_MEM`, `WR_LARGE_MEM`), 4 KiB each unless `--block` says otherwise.
 - On a G12 BootROM, a `write` outside the image window `0xfffa0000-0xfffaffff` is
@@ -89,28 +90,26 @@ amlusb run ADDR [--wait] [--no-keep-power]
 Never read or write outside the image window of an SM1 board with `read` or with a `write` forced
 to another family: the BootROM [drops the session](#sm1-s905x3-s905d3).
 
-### spl: boot a U-Boot SPL and its FIT
+### spl: boot U-Boot through its SPL
 
 ```
-amlusb spl SPL FIT [--fit-addr ADDR] [--fw-dir DIR] [--load ADDR:FILE ...] [--soc FAMILY]
+amlusb spl IMAGE [--fit-addr ADDR] [--load ADDR:FILE ...] [--soc FAMILY]
 ```
 
-`SPL` is the signed SPL (`spl/u-boot-spl-signed.bin`), `FIT` the image it boots
-(`u-boot-amlogic.fit.itb` on GXL, `u-boot-amlogic.fit.fit` on GXBB and G12).
+`IMAGE` is `u-boot-meson-with-spl.bin`, the image a U-Boot build with SPL writes and the one that
+goes on an SD card. It holds the signed SPL, on G12 the DRAM training firmware, and the FIT with
+U-Boot, BL31 and the SCP firmware.
 
 ```
-# GXL, FIT address of a 512 MiB board
-amlusb spl u-boot-spl-signed.bin u-boot-amlogic.fit.itb --fit-addr 0x08000000
+# a GXL board with 512 MiB, whose SPL expects the FIT lower in DRAM
+amlusb spl u-boot-meson-with-spl.bin --fit-addr 0x08000000
 
-# G12, with a kernel and its devicetree for U-Boot to boot
-amlusb spl u-boot-spl-signed.bin u-boot-amlogic.fit.fit --fw-dir fw \
-       --load 0x08080000:Image --load 0x08008000:board.dtb
+# with a kernel and its devicetree for U-Boot to boot
+amlusb spl u-boot-meson-with-spl.bin --load 0x08080000:Image --load 0x08008000:board.dtb
 ```
 
 - `--fit-addr`: where the SPL expects the FIT in DRAM, `0x20000000` by default. It is a property
   of the SPL build.
-- `--fw-dir`: G12 only, required. The directory holding the DRAM training firmware
-  `lpddr4_1d.fw`, `lpddr4_2d.fw` and `piei.fw`.
 - `--load`: more files written to DRAM after the FIT.
 
 The sequence is in [U-Boot SPL flow](#u-boot-spl-flow).
@@ -155,27 +154,20 @@ dev.run(0xfffa0000, wait=True)
 
 ## The USB boot protocol
 
-Each fact carries its source:
-
-- **[hw]** measured on a board; "Le Potato" (S905X, GXL, BootROM 2.2) unless another is named;
-- **[rom]** read from a BootROM;
-- **[bl2]** read from Amlogic's GXL BL2;
-- **[src]** taken from Amlogic or community sources, not checked.
-
 ### Stages and IDENTIFY
 
 The device keeps one USB identity (`1b8e:c003`) from the BootROM to Amlogic's BL2. Bulk endpoints
-are EP1 IN and EP2 OUT, 512 bytes **[src]**. Which requests it answers depends on the stage.
+are EP1 IN and EP2 OUT, 512 bytes. Which requests it answers depends on the stage.
 
 `IDENTIFY` (`0x20`) returns 8 bytes: BootROM version major and minor, stage major and minor,
-"password required", "password accepted" **[src]**. The last two bytes are not understood.
+"password required", "password accepted". The last two bytes are not understood.
 
-| Stage | major.minor | Reply on Le Potato |
+| Stage | major.minor | Reply on an S905X (GXL, BootROM 2.2) |
 |-------|-------------|--------------------|
-| BootROM | 0.0 | `02 02 00 00 00 01 00 00` **[hw]** |
-| Amlogic's GX BL2 | 0.8 | `02 02 00 08 00 01 00 00` **[hw]** |
-| Amlogic's G12 BL2 | 1.8 | **[bl2]** |
-| U-Boot | | the device leaves the bus when U-Boot starts **[hw]** |
+| BootROM | 0.0 | `02 02 00 00 00 01 00 00` |
+| Amlogic's GX BL2 | 0.8 | `02 02 00 08 00 01 00 00` |
+| Amlogic's G12 BL2 | 1.8 | |
+| U-Boot | | the device leaves the bus when U-Boot starts |
 
 ### BootROM requests
 
@@ -189,17 +181,17 @@ half) unless noted.
 | `0x03` | FILL_MEM | control OUT: (address, value) pairs of 32-bit words |
 | `0x04` | MODIFY_MEM | control OUT: opcode in `wValue`, payload `mem, data, mask, mem2` |
 | `0x05` | RUN_IN_ADDR | control OUT: the address again as data, bit 4 set to keep USB powered |
-| `0x06` | WRITE_AUX | accepted **[hw]** |
-| `0x07` | READ_AUX | accepted, reads 0 on GXL **[hw]** |
+| `0x06` | WRITE_AUX | accepted |
+| `0x07` | READ_AUX | accepted, reads 0 on GXL |
 | `0x11` | WR_LARGE_MEM | control OUT `(address, size, 0, 0)`, block size in `wValue`, block count in `wIndex`, then the blocks on bulk OUT |
-| `0x12` | RD_LARGE_MEM | the same, the blocks on bulk IN **[hw]** |
+| `0x12` | RD_LARGE_MEM | the same, the blocks on bulk IN |
 | `0x20` | IDENTIFY | control IN, 8 bytes |
 | `0x35` | PASSWORD | control OUT: unlocks a secured device |
 
 The block count is 16 bits: the tool splits a transfer above 65535 blocks. The two zero words of
 the WR_LARGE_MEM and RD_LARGE_MEM header are not understood.
 
-MODIFY_MEM opcodes **[rom]**, GXL:
+MODIFY_MEM opcodes, GXL:
 
 | op | operation |
 |----|-----------|
@@ -214,7 +206,7 @@ MODIFY_MEM opcodes **[rom]**, GXL:
 
 ### Requests of later stages
 
-U-Boot's Amlogic USB gadget and Amlogic's G12 BL2 answer requests the BootROM does not **[src]**:
+U-Boot's Amlogic USB gadget and Amlogic's G12 BL2 answer requests the BootROM does not:
 
 | Request | Name | Stage | Purpose |
 |---------|------|-------|---------|
@@ -237,7 +229,7 @@ header and of everything after the digest, and the payload at `0x1000`, which th
 
 ### All families
 
-- **First transfer [hw]:** at the BootROM stage, a WR_LARGE_MEM sent as the first request after
+- **First transfer:** at the BootROM stage, a WR_LARGE_MEM sent as the first request after
   enumeration hangs the device. Any earlier control request other than READ_MEM prevents it. The
   tool sends IDENTIFY when it opens the device.
 - **Code that returns to the BootROM:** code started by RUN_IN_ADDR may return, and the BootROM
@@ -247,14 +239,14 @@ header and of everything after the digest, and the payload at `0x1000`, which th
 
 ### GX
 
-- **MODIFY_MEM resets the device [hw].** The BootROM runs with the MMU off, so every access is to
+- **MODIFY_MEM resets the device.** The BootROM runs with the MMU off, so every access is to
   device memory and must be aligned. The handler loads `mem` and `mem2` as 64-bit values from
-  payload offsets 0 and 12: one of the two is always misaligned **[rom]**.
-- **READ_MEM of the BootROM's work area** (`0xd900f820`) resets the device **[hw]**.
-- **WR_LARGE_MEM does not reach the BootROM's SRAM [hw]:** 48 KiB written to `0xd9000000` read
+  payload offsets 0 and 12: one of the two is always misaligned.
+- **READ_MEM of the BootROM's work area** (`0xd900f820`) resets the device.
+- **WR_LARGE_MEM does not reach the BootROM's SRAM:** 48 KiB written to `0xd9000000` read
   back different from the first byte. The image the BootROM runs must be written with WRITE_MEM.
 - **WR_LARGE_MEM and RD_LARGE_MEM to DRAM**, once the DRAM is set up, with 1 MiB of random data
-  **[hw]**:
+ :
 
   | Block | Write | Read 1 MiB | Data |
   |-------|-------|------------|------|
@@ -267,7 +259,7 @@ header and of everything after the digest, and the payload at `0x1000`, which th
   | 64 KiB | times out | | |
 
   64 KiB does not fit the 16-bit block size. The BootROM still answers after that failure.
-- GP_CFG0 (`0xc8100240`, also `0xda100240`) reads `0x5` in USB boot mode **[hw]**.
+- GP_CFG0 (`0xc8100240`, also `0xda100240`) reads `0x5` in USB boot mode.
 
 ### G12
 
@@ -292,20 +284,20 @@ Measured on an AML-A311D-CC (G12B, BootROM 3.2) unless noted.
 ### SM1 (S905X3, S905D3)
 
 The SM1 BootROM (3.2, the version G12B reports) checks the address of every USB request against a
-list built into the ROM **[rom]**. It accepts:
+list built into the ROM. It accepts:
 
 - the image window, `0xfffa0000-0xfffaffff`;
 - three registers: `0xff800228`, `0xff6345c8` and `0xff80000c`.
 
 Everything else is refused, for reads and writes, SRAM and DRAM alike. The check is done in
 software by the BootROM's USB handler, not by the hardware, and it is unconditional: it does not
-depend on the DRAM being set up **[rom]** **[hw]**.
+depend on the DRAM being set up.
 
 A refused request does not return an error. The BootROM stops serving USB, the device leaves the
-bus, and the SoC comes back as a fresh BootROM **[hw]**: whatever was loaded is lost.
+bus, and the SoC comes back as a fresh BootROM: whatever was loaded is lost.
 
 The G12B BootROM has the same check with a list of refused addresses only: everything else is
-accepted, which is why G12B takes writes straight to DRAM **[rom]**.
+accepted, which is why G12B takes writes straight to DRAM.
 
 Consequences:
 
@@ -329,7 +321,7 @@ the tool:
    differing bytes and a `DONE` mark in the image, and returns to the BootROM;
 4. waits with a single IDENTIFY, then reads the result back from the window.
 
-A chunk takes about 45 ms on an AML-S905D3-CC **[hw]**. The copier ships assembled in `stage.py`.
+A chunk takes about 45 ms on an AML-S905D3-CC. The copier ships assembled in `stage.py`.
 
 ### U-Boot SPL flow
 
@@ -337,9 +329,17 @@ The SPL takes the place of Amlogic's BL2. Its first run sets the DRAM up and ret
 BootROM; the host then loads the FIT; its second run finds the DRAM ready and boots the FIT from
 RAM.
 
+`u-boot-meson-with-spl.bin` holds what the host sends:
+
+| Part | GX | G12 |
+|------|----|-----|
+| signed SPL, a BootROM image | the first `0xc000` bytes | the first `0x10000` bytes |
+| DRAM training firmware | | `0x1c000` bytes at offset `0x10000` |
+| FIT | from the next 512-byte boundary holding a devicetree magic, to the end | the same |
+
 | Step | GX | G12 |
 |------|----|-----|
-| 1 | | write `lpddr4_1d.fw` to `0xfffc0000`, `lpddr4_2d.fw` to `0xfffcc100`, `piei.fw` to `0xfffd8200` (staged) |
+| 1 | | write the firmware area to SRAM at `0xfffc0000` (staged), where the SPL reads it |
 | 2 | WRITE_MEM the SPL to `0xd9000000` | WRITE_MEM the SPL to `0xfffa0000` |
 | 3 | RUN it, wait with one IDENTIFY | the same |
 | 4 | WR_LARGE_MEM the FIT to DRAM, 4 KiB blocks | write the FIT to DRAM (staged) |

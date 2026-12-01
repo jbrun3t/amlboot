@@ -2,7 +2,7 @@
 """The `amlusb` command line."""
 
 import logging
-from pathlib import Path
+import sys
 
 import click
 
@@ -47,15 +47,6 @@ class _Group(click.Group):
             raise click.ClickException(str(e)) from e
 
 
-def _hexdump(addr: int, data: bytes) -> str:
-    lines = []
-    for off in range(0, len(data), 16):
-        row = data[off : off + 16]
-        text = "".join(chr(b) if 0x20 <= b < 0x7F else "." for b in row)
-        lines.append(f"{addr + off:08x}: {row.hex(' '):<47}  {text}")
-    return "\n".join(lines)
-
-
 @click.group(cls=_Group)
 @click.option("--device", metavar="BUS-PORT", help="USB path of the device, e.g. 1-3.")
 @click.option("--timeout", type=float, default=10.0, show_default=True, help="Seconds per transfer and to find the device.")
@@ -80,19 +71,15 @@ def identify(open_device):
 @main.command()
 @click.argument("addr", type=INT)
 @click.argument("length", type=INT)
-@click.option("-o", "--output", type=click.File("wb"), help="Write the raw bytes here instead of a hexdump.")
 @click.option("--large", is_flag=True, help="Use RD_LARGE_MEM bulk blocks instead of 64 B READ_MEM transfers.")
 @click.option("--block", type=INT, default=usb.BLOCK, show_default=True,
               help="With --large: bulk block size; up to BLOCK-1 bytes past LENGTH are read and dropped.")
 @click.pass_obj
-def read(open_device, addr, length, output, large, block):
-    """Read LENGTH bytes of memory at ADDR."""
+def read(open_device, addr, length, large, block):
+    """Write LENGTH bytes of memory at ADDR to the standard output, as they are."""
     dev = open_device()
     data = dev.read_large(addr, length, block) if large else dev.read_mem(addr, length)
-    if output:
-        output.write(data)
-    else:
-        click.echo(_hexdump(addr, data))
+    sys.stdout.buffer.write(data)
 
 
 @main.command()
@@ -136,23 +123,20 @@ def boot(open_device, image, soc, loads):
 
 
 @main.command()
-@click.argument("spl_image", metavar="SPL", type=click.File("rb"))
-@click.argument("fit", type=click.File("rb"))
+@click.argument("image", type=click.File("rb"))
 @click.option("--fit-addr", type=INT, help="DRAM address of the FIT; default: the family's, 0x20000000.")
-@click.option("--fw-dir", type=click.Path(exists=True, file_okay=False, path_type=Path),
-              help="G12: directory of the DDR firmware files lpddr4_1d.fw, lpddr4_2d.fw and piei.fw.")
 @click.option("--load", "loads", type=_Load(), multiple=True, help="Also write FILE to DRAM at ADDR, after the FIT.")
 @click.option("--soc", type=click.Choice(sorted(PROFILES)), help="SoC family; detected from the ROM version when omitted (GX, G12).")
 @click.pass_obj
-def spl(open_device, spl_image, fit, fit_addr, fw_dir, loads, soc):
-    """Boot SPL, a signed U-Boot SPL, and FIT, its U-Boot FIT image.
+def spl(open_device, image, fit_addr, loads, soc):
+    """Boot IMAGE, U-Boot's u-boot-meson-with-spl.bin, through its SPL.
 
-    The SPL initialises the DRAM and returns to the BootROM; FIT is written to DRAM, then the SPL
-    runs again and boots it from RAM. -v logs each step with its time.
+    The SPL initialises the DRAM and returns to the BootROM; the FIT of IMAGE is written to DRAM,
+    then the SPL runs again and boots it from RAM. -v logs each step with its time.
     """
     dev = open_device()
     profile = PROFILES[soc] if soc else detect(dev)
-    boot_mod.spl_boot(dev, profile, spl_image.read(), fit.read(), fit_addr, fw_dir, loads)
+    boot_mod.spl_boot(dev, profile, image.read(), fit_addr, loads)
 
 
 @main.group()
