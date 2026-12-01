@@ -21,10 +21,11 @@ REQ_RD_LARGE_MEM = 0x12
 REQ_IDENTIFY = 0x20
 REQ_PASSWORD = 0x35
 
-KEEP_POWER = 0x10
-CTRL_MAX = 64
-LARGE_MAX_BLOCKS = 0xFFFF
-BLOCK = 0x1000  # default block: larger ones misbehave on the G12 ROM (DESIGN.md)
+KEEP_POWER = 0x10  # RUN_IN_ADDR address bit: keep the USB controller powered for the next stage
+CTRL_MAX = 64  # data of one READ_MEM, WRITE_MEM or FILL_MEM transfer
+LARGE_MAX_BLOCKS = 0xFFFF  # WR/RD_LARGE_MEM carry the block count in the 16-bit wIndex
+BLOCK = 0x1000  # default WR/RD_LARGE_MEM block: larger ones misbehave on the G12 ROM (DESIGN.md)
+IDENTIFY_LEN = 8  # IDENTIFY reply; bytes 6-7 are not decoded, their meaning is not known
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,7 @@ class Identity:
 
     @classmethod
     def from_bytes(cls, raw: bytes) -> "Identity":
-        if len(raw) < 6:
+        if len(raw) < 6:  # the decoded bytes
             raise ProtocolError(f"short IDENTIFY reply: {raw.hex()}")
         return cls((raw[0], raw[1]), (raw[2], raw[3]), bool(raw[4]), bool(raw[5]))
 
@@ -55,7 +56,7 @@ class Device(Transport):
         return device
 
     def identify(self) -> Identity:
-        return Identity.from_bytes(self.ctrl_in(REQ_IDENTIFY, 0, 0, 8))
+        return Identity.from_bytes(self.ctrl_in(REQ_IDENTIFY, 0, 0, IDENTIFY_LEN))
 
     def write_mem(self, addr: int, data: bytes) -> None:
         """Write `data` in WRITE_MEM transfers of up to 64 bytes.

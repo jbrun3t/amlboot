@@ -14,7 +14,7 @@ About 45 ms per chunk (measured on an AML-S905D3-CC).
 import struct
 
 from amlboot.image import G12_PAYLOAD_OFFSET, G12_PAYLOAD_SIZE, g12_image
-from amlboot.rom import Device
+from amlboot.rom import BLOCK, Device
 from amlboot.soc import PROFILES, Profile, detect
 from amlboot.transport import ProtocolError
 
@@ -25,10 +25,10 @@ COPIER = bytes.fromhex(
     "6568643827686438bf00076bc604861a84040091f9ffff17060800b985e88952"
     "c5a9a872050c00b99f3f03d5c0035fd6"
 )
-PARAMS = 0xC0
-DATA = 0x100
-CHUNK = G12_PAYLOAD_SIZE - DATA
-DONE = 0x454E4F44
+PARAMS = 0xC0  # copier parameters: offset in the payload (g12_stage.S)
+DATA = 0x100  # the data to copy: offset in the payload
+CHUNK = G12_PAYLOAD_SIZE - DATA  # data per copier run
+DONE = 0x454E4F44  # "DONE", the copier's last write
 
 
 def _outside(profile: Profile, addr: int, length: int) -> bool:
@@ -69,8 +69,9 @@ def write_staged(dev: Device, profile: Profile, addr: int, data: bytes) -> None:
     for off in range(0, len(data), CHUNK):
         chunk = data[off : off + CHUNK]
         payload = bytearray(COPIER.ljust(DATA, b"\0"))
+        # differ and done start as values the copier never reports
         struct.pack_into("<IIII", payload, PARAMS, addr + off, len(chunk), 0xFFFFFFFF, 0)
-        dev.write_large(start, g12_image(bytes(payload) + chunk), block=4096)
+        dev.write_large(start, g12_image(bytes(payload) + chunk), block=BLOCK)
         dev.run(start, wait=True)
         _, _, differ, done = struct.unpack("<IIII", dev.read_mem(params, 16))
         if done != DONE or differ:

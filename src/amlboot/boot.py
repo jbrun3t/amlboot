@@ -7,14 +7,17 @@ import struct
 import time
 from pathlib import Path
 
-from amlboot.bl2 import RESULT_MAGIC, RUN_DDR_INIT, RUN_FIP, STATUS_PENDING, get_amlc, param_block, write_amlc
 from amlboot import stage
+from amlboot.bl2 import (
+    PARAM_BLOCK_SIZE, RESULT_MAGIC, RUN_DDR_INIT, RUN_FIP, STATUS_PENDING, get_amlc, param_block, write_amlc,
+)
 from amlboot.image import split_gx
 from amlboot.rom import BLOCK, Device
 from amlboot.soc import AmlcBl2, ParamBlockBl2, Profile
 from amlboot.transport import Error, ProtocolError, Timeout
 
 log = logging.getLogger(__name__)
+
 
 def _poll(what: str, timeout: float, probe):
     """Call `probe` until it returns non-None; USB errors while the device is busy are retried."""
@@ -37,7 +40,7 @@ def _run_param_block(dev: Device, addr: int, timeout: float) -> list[int]:
     dev.run(addr)
 
     def done():
-        words = struct.unpack("<8I", dev.read_mem(addr, 32))
+        words = struct.unpack("<8I", dev.read_mem(addr, PARAM_BLOCK_SIZE))
         return list(words) if words[0] == RESULT_MAGIC and words[3] != STATUS_PENDING else None
 
     words = _poll("BL2 to process the parameter block", timeout, done)
@@ -56,14 +59,14 @@ def gx_boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: floa
 
     log.info("loading BL2 at %#x", profile.bl2_addr)
     dev.write_mem(profile.bl2_addr, bl2)
-    dev.write_large(gx.param_addr, param_block(RUN_DDR_INIT), block=32)
+    dev.write_large(gx.param_addr, param_block(RUN_DDR_INIT), block=PARAM_BLOCK_SIZE)
     dev.run(profile.bl2_addr)
     _poll("BL2 to answer", timeout, lambda: True if dev.identify().stage == (0, 8) else None)
 
     words = _run_param_block(dev, gx.param_addr, timeout)
     log.info("DDR initialised: %d MiB", words[6])
 
-    dev.write_large(gx.param_addr, param_block(RUN_FIP, 1, gx.uboot_addr), block=32)
+    dev.write_large(gx.param_addr, param_block(RUN_FIP, 1, gx.uboot_addr), block=PARAM_BLOCK_SIZE)
     log.info("loading the FIP at %#x", gx.uboot_addr)
     dev.write_large(gx.uboot_addr, fip)
     for addr, data in loads:
@@ -78,7 +81,7 @@ def g12_boot(dev: Device, profile: Profile, image: bytes, timeout: float = 10.0)
     requests."""
     dev.identify()
     log.info("loading BL2 at %#x", profile.bl2_addr)
-    dev.write_large(profile.bl2_addr, image[: profile.bl2.size], block=4096)
+    dev.write_large(profile.bl2_addr, image[: profile.bl2.size], block=BLOCK)
     dev.run(profile.bl2_addr)
     req = _poll("the first AMLC request", timeout, lambda: get_amlc(dev))
     while True:
