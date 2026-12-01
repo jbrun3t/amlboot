@@ -14,7 +14,8 @@ About 45 ms per chunk (measured on an AML-S905D3-CC).
 import struct
 
 from amlboot.image import G12_PAYLOAD_SIZE, g12_image
-from amlboot.usb import Device, ProtocolError
+from amlboot.rom import Device
+from amlboot.transport import ProtocolError
 
 WINDOW = 0xFFFA0000
 WINDOW_END = 0xFFFB0000

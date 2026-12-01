@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from amlboot import image, stage, usb
+from amlboot import image, rom, stage, usb
 from fake import FakeUsb
 
 
@@ -31,7 +31,7 @@ def test_write_staged_copies_chunk_by_chunk():
     assert fake.peek(0xFFFC0000, len(data)) == data
     assert fake.peek(0xFFFC0000 + len(data), 4) == bytes(4)
     assert fake.ran == [stage.WINDOW] * 3
-    assert {r[2] for r in fake.requests(usb.REQ_WR_LARGE_MEM)} == {4096}
+    assert {r[2] for r in fake.requests(rom.REQ_WR_LARGE_MEM)} == {4096}
 
 
 def test_write_staged_refuses_the_window():

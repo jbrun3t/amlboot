@@ -8,7 +8,7 @@ G12 staging image like its copier does.
 
 import struct
 
-from amlboot import boot, stage, usb
+from amlboot import bl2, rom, stage, usb
 
 
 class FakeEndpoint:
@@ -53,24 +53,24 @@ class FakeUsb:
         addr = value << 16 | index
         if rtype == 0xC0:
             self.log.append(("ctrl in", req, value, index, data_or_length))
-            if req == usb.REQ_IDENTIFY:
+            if req == rom.REQ_IDENTIFY:
                 return bytes([*self.rom, *self.stage, 0, 1, 0, 0])
-            if req == usb.REQ_READ_MEM:
+            if req == rom.REQ_READ_MEM:
                 return self.peek(addr, data_or_length)
-            if req == usb.REQ_READ_AUX:
+            if req == rom.REQ_READ_AUX:
                 return bytes(4)
             raise AssertionError(f"unexpected IN request {req:#x}")
         data = bytes(data_or_length or b"")
         self.log.append(("ctrl out", req, value, index, data))
-        if req == usb.REQ_WRITE_MEM:
+        if req == rom.REQ_WRITE_MEM:
             self.poke(addr, data)
-        elif req == usb.REQ_WR_LARGE_MEM:
+        elif req == rom.REQ_WR_LARGE_MEM:
             dest, size, _, _ = struct.unpack("<IIII", data)
             self._large = [dest, size, value]
-        elif req == usb.REQ_RD_LARGE_MEM:
+        elif req == rom.REQ_RD_LARGE_MEM:
             src, size, _, _ = struct.unpack("<IIII", data)
             self.bulk_in += [self.peek(src + off, value) for off in range(0, size, value)]
-        elif req == usb.REQ_RUN_IN_ADDR:
+        elif req == rom.REQ_RUN_IN_ADDR:
             self.ran.append(addr)
             self.on_run(addr)
         return len(data)
@@ -93,12 +93,12 @@ class FakeUsb:
             self.stage = (0, 8)
             return
         words = list(struct.unpack("<8I", self.peek(addr, 32)))
-        if words[0] != boot.PARAM_MAGIC:
+        if words[0] != bl2.PARAM_MAGIC:
             return
-        words[0] = boot.RESULT_MAGIC
-        if words[2] == boot.RUN_DDR_INIT:
+        words[0] = bl2.RESULT_MAGIC
+        if words[2] == bl2.RUN_DDR_INIT:
             words[3], words[6] = 0, self.dram_mb
-        elif words[2] == boot.RUN_FIP:
+        elif words[2] == bl2.RUN_FIP:
             words[3] = 0
             self.stage = None
         self.poke(addr, struct.pack("<8I", *words))

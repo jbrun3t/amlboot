@@ -3,7 +3,7 @@ import struct
 
 import pytest
 
-from amlboot import boot, usb
+from amlboot import bl2, boot, rom, usb
 from amlboot.image import GX_BL2_SIZE, split_gx
 from amlboot.soc import PROFILES, detect
 from fake import FakeUsb
@@ -17,10 +17,10 @@ def gx_image(fip_size=0x1000):
 
 def test_param_blocks():
     # Field layout from the BL2 handler; these exact blocks boot the potato.
-    assert boot.param_block(boot.RUN_DDR_INIT) == struct.pack(
+    assert bl2.param_block(bl2.RUN_DDR_INIT) == struct.pack(
         "<8I", 0x3412CDAB, 0x200, 0xC0DF, 1, 0, 0, 0, 0
     )
-    assert boot.param_block(boot.RUN_FIP, 1, 0x0200C000) == struct.pack(
+    assert bl2.param_block(bl2.RUN_FIP, 1, 0x0200C000) == struct.pack(
         "<8I", 0x3412CDAB, 0x200, 0xC0E1, 1, 0, 0, 1, 0x0200C000
     )
 
@@ -46,14 +46,14 @@ def test_gx_boot_sequence():
     assert fake.peek(profile.uboot_addr, 0x1000) == image[GX_BL2_SIZE:]
     assert fake.peek(0x08000000, len(payload)) == payload
     block = struct.unpack("<8I", fake.peek(profile.param_addr, 32))
-    assert block[2] == boot.RUN_FIP and block[7] == profile.uboot_addr
+    assert block[2] == bl2.RUN_FIP and block[7] == profile.uboot_addr
 
     # The DDR-init block is written before BL2 starts; the run-FIP block only after DDR init.
     kinds = []
     for e in fake.log:
-        if e[0] == "ctrl out" and e[1] == usb.REQ_RUN_IN_ADDR:
+        if e[0] == "ctrl out" and e[1] == rom.REQ_RUN_IN_ADDR:
             kinds.append("run")
-        elif e[0] == "ctrl out" and e[1] == usb.REQ_WR_LARGE_MEM:
+        elif e[0] == "ctrl out" and e[1] == rom.REQ_WR_LARGE_MEM:
             kinds.append(hex(struct.unpack("<I", e[4][:4])[0]))
     assert kinds == ["0xd900c000", "run", "run", "0xd900c000", "0x200c000", "0x8000000", "run"]
 

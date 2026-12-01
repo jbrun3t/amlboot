@@ -3,7 +3,8 @@
 
 from dataclasses import dataclass
 
-from amlboot.usb import Device, Error
+from amlboot.rom import Device
+from amlboot.transport import Error
 
 GX_GP_CFG0 = 0xC8100240
 GP_CFG0_USB_BOOT = 0x5

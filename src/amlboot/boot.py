@@ -5,28 +5,15 @@ import logging
 import struct
 import time
 
+from amlboot.bl2 import RESULT_MAGIC, RUN_DDR_INIT, RUN_FIP, STATUS_PENDING, get_amlc, param_block, write_amlc
 from amlboot.image import split_gx
+from amlboot.rom import Device
 from amlboot.soc import Profile
-from amlboot.usb import Device, Error, ProtocolError
+from amlboot.transport import Error, ProtocolError
 
 log = logging.getLogger(__name__)
 
-PARAM_MAGIC = 0x3412CDAB
-RESULT_MAGIC = 0x7856EFAB
-PARAM_VERSION = 0x200
-RUN_DDR_INIT = 0xC0DF
-RUN_FIP = 0xC0E1
-STATUS_PENDING = 1
-
 G12_BL2_SIZE = 0x10000
-
-
-def param_block(run_type: int, arg: int = 0, addr: int = 0) -> bytes:
-    """A GX BL2 parameter block: words 0-3 header, word 6 argument, word 7 address.
-
-    The status word starts non-zero so that 0 can only come from BL2.
-    """
-    return struct.pack("<8I", PARAM_MAGIC, PARAM_VERSION, run_type, STATUS_PENDING, 0, 0, arg, addr)
 
 
 def _poll(what: str, timeout: float, probe):
@@ -91,13 +78,13 @@ def g12_boot(dev: Device, profile: Profile, image: bytes, timeout: float = 10.0)
     log.info("loading BL2 at %#x", profile.bl2_addr)
     dev.write_large(profile.bl2_addr, image[:G12_BL2_SIZE], block=4096)
     dev.run(profile.bl2_addr)
-    req = _poll("the first AMLC request", timeout, dev.get_amlc)
+    req = _poll("the first AMLC request", timeout, lambda: get_amlc(dev))
     while True:
         log.info("AMLC seq %d: %#x bytes at %#x", req.seq, req.size, req.offset)
-        dev.write_amlc(req, image[req.offset : req.offset + req.size])
+        write_amlc(dev, req, image[req.offset : req.offset + req.size])
         if req.end:
             return
-        req = dev.get_amlc()
+        req = get_amlc(dev)
 
 
 def boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: float = 10.0) -> None:

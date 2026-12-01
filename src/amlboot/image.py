@@ -4,7 +4,7 @@
 import hashlib
 import struct
 
-from amlboot.usb import Error
+from amlboot.transport import Error
 
 GX_BL2_SIZE = 0xC000
 AML_MAGIC = b"@AML"

@@ -2,7 +2,7 @@
 import pytest
 from click.testing import CliRunner
 
-from amlboot import cli, usb
+from amlboot import cli, rom, usb
 from fake import FakeUsb
 
 
@@ -50,7 +50,7 @@ def test_write_block(fake, tmp_path):
     f.write_bytes(b"\x22" * 70)
     assert run("write", "--large", "0xfffc0000", str(f), "--block", "64").exit_code == 0
     assert fake.peek(0xFFFC0000, 128) == b"\x22" * 70 + bytes(58)
-    assert [r[3] for r in fake.requests(usb.REQ_WR_LARGE_MEM)] == [1, 1]
+    assert [r[3] for r in fake.requests(rom.REQ_WR_LARGE_MEM)] == [1, 1]
 
 
 def test_write_uses_write_mem(fake, tmp_path):
@@ -58,7 +58,7 @@ def test_write_uses_write_mem(fake, tmp_path):
     f.write_bytes(b"\x33" * 100)
     assert run("write", "0xfffa0000", str(f)).exit_code == 0
     assert fake.peek(0xFFFA0000, 100) == b"\x33" * 100
-    assert not fake.requests(usb.REQ_WR_LARGE_MEM)
+    assert not fake.requests(rom.REQ_WR_LARGE_MEM)
 
 
 def test_read_large(fake, tmp_path):
@@ -66,13 +66,13 @@ def test_read_large(fake, tmp_path):
     out = tmp_path / "out"
     assert run("read", "--large", "--block", "64", "0x01000000", "100", "-o", str(out)).exit_code == 0
     assert out.read_bytes() == b"\x44" * 100
-    assert not fake.requests(usb.REQ_READ_MEM)
+    assert not fake.requests(rom.REQ_READ_MEM)
 
 
 def test_run_wait(fake):
     assert run("run", "0xfffa0000", "--wait").exit_code == 0
     assert fake.ran == [0xFFFA0000]
-    assert fake.log[-1][:2] == ("ctrl in", usb.REQ_IDENTIFY)
+    assert fake.log[-1][:2] == ("ctrl in", rom.REQ_IDENTIFY)
 
 
 def test_write_is_staged_outside_the_g12_window(fake, tmp_path):
