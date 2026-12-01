@@ -135,10 +135,10 @@ def spl_boot(
     except Timeout as e:
         raise Timeout(f"the BootROM did not answer within {dev.timeout} s of the SPL run") from e
     step("SPL returned to the BootROM")
-    stage.write(dev, fit_addr, fit, profile, profile.spl.block)
+    stage.write(dev, fit_addr, fit, profile, BLOCK)
     step("FIT written at %#x (%d bytes)", fit_addr, len(fit))
     for addr, data in loads:
-        stage.write(dev, addr, data, profile, profile.spl.block)
+        stage.write(dev, addr, data, profile, BLOCK)
         step("%d bytes written at %#x", len(data), addr)
     # The G12 ROM checks the image again on this run, and the first run changed its data.
     stage.write(dev, profile.bl2_addr, spl, profile)

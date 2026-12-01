@@ -3,7 +3,7 @@
 
 from dataclasses import dataclass
 
-from amlusb.rom import BLOCK, Device
+from amlusb.rom import Device
 from amlusb.transport import Error
 
 
@@ -27,12 +27,10 @@ class AmlcBl2:
 
 @dataclass(frozen=True)
 class Spl:
-    """What the U-Boot SPL flow (boot.spl_boot) needs: the default DRAM address of the FIT, the
-    WR_LARGE_MEM block of the FIT and the other DRAM writes when not staged, and the DDR firmware
-    files the SPL takes from SRAM, as (address, file name)."""
+    """What the U-Boot SPL flow (boot.spl_boot) needs: the default DRAM address of the FIT, and the
+    DDR firmware files the SPL takes from SRAM, as (address, file name)."""
 
     fit_addr: int
-    block: int
     firmware: tuple[tuple[int, str], ...] = ()
 
 
@@ -54,12 +52,12 @@ class Profile:
 PROFILES = {
     "gx": Profile(
         "gx", 0xD9000000, ParamBlockBl2(0xC000, 0xD900C000, 0x0200C000),
-        spl=Spl(0x20000000, block=64),
+        spl=Spl(0x20000000),
     ),
     "axg": Profile("axg", 0xFFFC0000, ParamBlockBl2(0xC000, 0xFFFCC000, 0x0200C000)),
     "g12": Profile(
         "g12", 0xFFFA0000, AmlcBl2(0x10000), window=(0xFFFA0000, 0xFFFB0000),
-        spl=Spl(0x20000000, block=BLOCK, firmware=(
+        spl=Spl(0x20000000, firmware=(
             (0xFFFC0000, "lpddr4_1d.fw"),
             (0xFFFCC100, "lpddr4_2d.fw"),
             (0xFFFD8200, "piei.fw"),
