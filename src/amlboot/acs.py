@@ -12,6 +12,8 @@ one board.
 import struct
 from dataclasses import dataclass
 
+from amlboot.transport import Error
+
 G12_BASE = 0xFFFAF000
 DDR_SET_MAGIC = 0x2E676663  # "cfg."
 LPDDR4 = 2
@@ -44,7 +46,8 @@ _DDR_SET = [
 _DDR_SET_FMT = "<" + "".join(f"{n}{f}" for _, f, n in _DDR_SET)
 DDR_SET_SIZE = struct.calcsize(_DDR_SET_FMT)
 
-# Macro names of <dt-bindings/memory/meson-dram.h>
+# amlogic,rank-config and amlogic,rfc-type values: the macro names of U-Boot's
+# include/dt-bindings/memory/meson-dram.h, which the generated devicetree includes
 _RANK_CONFIG = {
     1: "MESON_G12_16BIT_CH0", 2: "MESON_G12_32BIT_RANK0_CH0", 3: "MESON_G12_32BIT_RANK01_CH01",
     4: "MESON_G12_16BIT_RANK01_CH0", 5: "MESON_G12_32BIT_16BIT_RANK0_CH0",
@@ -57,12 +60,55 @@ _RFC_TYPE = {
     13: "MESON_G12_RFC_LPDDR4_8GBX1",
 }
 
+# Cell formats of the dram node properties; _BYTES is /bits/ 8 cells, _FLAG a property without value
+_HEX, _HEX32, _DEC, _BYTES, _FLAG = "0x{:x}", "0x{:08x}", "{}", "bytes", "flag"
+
+# The dram node, in order: property, the field or fields of _dram_fields() it takes, cell format,
+# whether it is left out when all its values are 0
+_DRAM = [
+    ("clock-frequency", "freq_hz", _DEC, False),
+    ("amlogic,rank-config", "rank_config", _DEC, False),
+    ("amlogic,rfc-type", "rfc_type", _DEC, False),
+    ("amlogic,disabled-dbytes", "disabled_dbyte", _HEX, False),
+    ("amlogic,sequence-ctrl", "training_sequence_ctrl", _HEX, False),
+    ("amlogic,hdt-ctrl", "hdt_ctrl", _HEX, False),
+    ("amlogic,phy-odt-config-rank", "phy_odt_config_rank", _HEX, False),
+    ("amlogic,dfi-odt-config", "dfi_odt_config", _HEX, False),
+    ("amlogic,dmc-addrmap", "dmc_remap", _HEX32, False),
+    ("amlogic,dq-remap", "lpddr34_dq_remap", _BYTES, False),
+    ("amlogic,soc-clk-drive-ohms", "clk_drv_ohm", _DEC, False),
+    ("amlogic,soc-cs-drive-ohms", "cs_drv_ohm", _DEC, False),
+    ("amlogic,soc-ac-drive-ohms", "ac_drv_ohm", _DEC, False),
+    ("amlogic,soc-dq-drive-ohms", ("soc_data_drv_ohm_p", "soc_data_drv_ohm_n"), _DEC, False),
+    ("amlogic,soc-dq-odt-ohms", ("soc_data_odt_ohm_p", "soc_data_odt_ohm_n"), _DEC, False),
+    ("amlogic,dram-dq-drive-ohms", "dram_data_drv_ohm", _DEC, False),
+    ("amlogic,dram-dq-odt-ohms", "dram_data_odt_ohm", _DEC, False),
+    ("amlogic,dram-ca-odt-ohms", "dram_ac_odt_ohm", _DEC, False),
+    ("amlogic,soc-slew-rate",
+     ("soc_clk_slew_rate", "soc_cs_slew_rate", "soc_ac_slew_rate", "soc_data_slew_rate"), _HEX, False),
+    ("amlogic,lpddr4x", "lpddr4x", _FLAG, True),
+    ("amlogic,cmd-2t", "is_2t_timing", _FLAG, True),
+    ("amlogic,pll-bypass", "pll_bypass", _FLAG, True),
+    ("amlogic,read-dbi", "read_dbi", _FLAG, True),
+    ("amlogic,write-dbi", "write_dbi", _FLAG, True),
+    ("amlogic,x8-mode", "lpddr4_x8_mode", _FLAG, True),
+    ("amlogic,vddq-div3", "lpddr4_vout_div3", _FLAG, True),
+    ("amlogic,vref-output-permille", "vref_output_permil", _DEC, True),
+    ("amlogic,vref-receiver-permille", "vref_receiver_permil", _DEC, True),
+    ("amlogic,vref-dram-permille", "vref_dram_permil", _DEC, True),
+    ("amlogic,max-core-freq-mhz", "max_core_freq_mhz", _DEC, True),
+    ("amlogic,ac-trace-delay", "ac_trace_delay", _BYTES, True),
+    ("amlogic,ca-pinmux", "ca_pinmux", _BYTES, True),
+    ("amlogic,ca-remap", "lpddr34_ca_remap", _BYTES, True),
+    ("amlogic,pll-ssc", "pll_ssc_mode", _HEX32, True),
+]
+
 # bl2_reg_t flags: Amlogic's BL2 runs the table in passes, each in table order
 _REG_WRITE, _REG_WRITE_EARLY, _REG_HW_ID, _REG_MATCH, _REG_VARIANT, _REG_WRITE_LATE = (
     0x01, 0x81, 0x82, 0x83, 0xC0, 0x02)
 
 
-class AcsError(Exception):
+class AcsError(Error):
     pass
 
 
@@ -137,12 +183,27 @@ def g12_writes(acs: bytes, hw_id: int) -> list[Write]:
     return out + flagged(_REG_WRITE_LATE)
 
 
-def _cells(values, fmt="0x{:x}"):
-    return " ".join(fmt.format(v) for v in values)
+def _dram_fields(c: dict) -> dict:
+    """The ddr_set_t fields `c`, and the values derived from them that the dram node takes."""
+    return c | {
+        "freq_hz": c["freq_mhz"][0] * 1000000,
+        "rank_config": _RANK_CONFIG[c["rank_config"]],
+        "rfc_type": _RFC_TYPE[c["rfc_type"]],
+        "pll_bypass": c["pll_bypass_en"] & 1,
+        "read_dbi": c["rdbi_wr_enable"] & 1,
+        "write_dbi": c["rdbi_wr_enable"] & 2,
+        # the SPL takes 20 entries, and only when one of the first three is set (U-Boot
+        # arch/arm/mach-meson/dram-g12a.c)
+        "ca_pinmux": c["ac_pinmux"][:20] if any(c["ac_pinmux"][:3]) else [],
+    }
 
 
-def _bytes(name, values):
-    return f"\t\t{name} = /bits/ 8 <" + " ".join(str(v) for v in values) + ">;"
+def _property(name: str, values: list, fmt: str) -> str:
+    if fmt == _FLAG:
+        return f"\t\t{name};"
+    if fmt == _BYTES:
+        return f"\t\t{name} = /bits/ 8 <" + " ".join(str(v) for v in values) + ">;"
+    return f"\t\t{name} = <" + " ".join(fmt.format(v) for v in values) + ">;"
 
 
 def g12_dts(acs: bytes, hw_id: int = 0, entry: int | None = None) -> str:
@@ -176,52 +237,14 @@ def g12_dts(acs: bytes, hw_id: int = 0, entry: int | None = None) -> str:
         "\tdram {",
         '\t\tcompatible = "amlogic,meson-g12-lpddr4";',
         "\t\tbootph-pre-ram;",
-        f"\t\tclock-frequency = <{c['freq_mhz'][0] * 1000000}>;",
-        f"\t\tamlogic,rank-config = <{_RANK_CONFIG[c['rank_config']]}>;",
-        f"\t\tamlogic,rfc-type = <{_RFC_TYPE[c['rfc_type']]}>;",
-        f"\t\tamlogic,disabled-dbytes = <0x{c['disabled_dbyte']:x}>;",
-        f"\t\tamlogic,sequence-ctrl = <{_cells(c['training_sequence_ctrl'])}>;",
-        f"\t\tamlogic,hdt-ctrl = <0x{c['hdt_ctrl']:x}>;",
-        f"\t\tamlogic,phy-odt-config-rank = <{_cells(c['phy_odt_config_rank'])}>;",
-        f"\t\tamlogic,dfi-odt-config = <0x{c['dfi_odt_config']:x}>;",
-        f"\t\tamlogic,dmc-addrmap = <{_cells(c['dmc_remap'], '0x{:08x}')}>;",
-        _bytes("amlogic,dq-remap", c["lpddr34_dq_remap"]),
-        f"\t\tamlogic,soc-clk-drive-ohms = <{c['clk_drv_ohm']}>;",
-        f"\t\tamlogic,soc-cs-drive-ohms = <{c['cs_drv_ohm']}>;",
-        f"\t\tamlogic,soc-ac-drive-ohms = <{c['ac_drv_ohm']}>;",
-        f"\t\tamlogic,soc-dq-drive-ohms = <{c['soc_data_drv_ohm_p']} {c['soc_data_drv_ohm_n']}>;",
-        f"\t\tamlogic,soc-dq-odt-ohms = <{c['soc_data_odt_ohm_p']} {c['soc_data_odt_ohm_n']}>;",
-        f"\t\tamlogic,dram-dq-drive-ohms = <{c['dram_data_drv_ohm']}>;",
-        f"\t\tamlogic,dram-dq-odt-ohms = <{c['dram_data_odt_ohm']}>;",
-        f"\t\tamlogic,dram-ca-odt-ohms = <{c['dram_ac_odt_ohm']}>;",
-        "\t\tamlogic,soc-slew-rate = <" + _cells([c["soc_clk_slew_rate"], c["soc_cs_slew_rate"],
-                                                  c["soc_ac_slew_rate"], c["soc_data_slew_rate"]])
-        + ">;",
     ]
-    flags = [
-        ("amlogic,lpddr4x", c["lpddr4x"]),
-        ("amlogic,cmd-2t", c["is_2t_timing"]),
-        ("amlogic,pll-bypass", c["pll_bypass_en"] & 1),
-        ("amlogic,read-dbi", c["rdbi_wr_enable"] & 1),
-        ("amlogic,write-dbi", c["rdbi_wr_enable"] & 2),
-        ("amlogic,x8-mode", c["lpddr4_x8_mode"]),
-        ("amlogic,vddq-div3", c["lpddr4_vout_div3"]),
-    ]
-    lines += [f"\t\t{name};" for name, on in flags if on]
-    optional = [
-        ("amlogic,vref-output-permille", c["vref_output_permil"]),
-        ("amlogic,vref-receiver-permille", c["vref_receiver_permil"]),
-        ("amlogic,vref-dram-permille", c["vref_dram_permil"]),
-        ("amlogic,max-core-freq-mhz", c["max_core_freq_mhz"]),
-    ]
-    lines += [f"\t\t{name} = <{v}>;" for name, v in optional if v]
-    if any(c["ac_trace_delay"]):
-        lines.append(_bytes("amlogic,ac-trace-delay", c["ac_trace_delay"]))
-    if any(c["ac_pinmux"][:3]):
-        lines.append(_bytes("amlogic,ca-pinmux", c["ac_pinmux"][:20]))
-    if any(c["lpddr34_ca_remap"]):
-        lines.append(_bytes("amlogic,ca-remap", c["lpddr34_ca_remap"]))
-    if c["pll_ssc_mode"]:
-        lines.append(f"\t\tamlogic,pll-ssc = <0x{c['pll_ssc_mode']:08x}>;")
+    fields = _dram_fields(c)
+    for name, keys, fmt, optional in _DRAM:
+        values = []
+        for key in (keys,) if isinstance(keys, str) else keys:
+            v = fields[key]
+            values += v if isinstance(v, list) else [v]
+        if not optional or any(values):
+            lines.append(_property(name, values, fmt))
     lines += ["\t};", "};", ""]
     return "\n".join(lines)

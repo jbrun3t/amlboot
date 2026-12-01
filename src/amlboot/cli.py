@@ -169,7 +169,4 @@ def acs():
                    "it (\"Cfg ... cur: N\"); default: the first LPDDR4 entry.")
 def dump(file, hw_id, entry):
     """Write the U-Boot SPL board data of a G12 acs.bin, as a devicetree fragment."""
-    try:
-        click.echo(acs_mod.g12_dts(file.read(), hw_id, entry), nl=False)
-    except acs_mod.AcsError as e:
-        raise click.ClickException(str(e)) from e
+    click.echo(acs_mod.g12_dts(file.read(), hw_id, entry), nl=False)

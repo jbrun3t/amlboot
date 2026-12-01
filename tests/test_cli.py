@@ -112,3 +112,11 @@ def test_spl(fake, tmp_path):
     assert fake.ran == [0xD9000000, 0xD9000000]
     assert fake.peek(0x08000000, 0x100) == b"\x22" * 0x100
     assert fake.peek(0x09000000, 8) == b"\x33" * 8
+
+
+def test_acs_errors_are_reported(tmp_path):
+    f = tmp_path / "acs.bin"
+    f.write_bytes(bytes(0x1000))
+    result = run("acs", "dump", str(f))
+    assert result.exit_code == 1
+    assert "no ACS header" in result.output
