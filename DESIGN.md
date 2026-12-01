@@ -221,22 +221,4 @@ PASSWORD are library calls only.
 
 ## 11. Testing
 
-- **Unit tests**, against a fake device that records control and bulk transfers:
-  - checksum with 1/2/3-byte tails;
-  - WR_LARGE last block and splitting;
-  - 64 B READ_MEM splitting;
-  - MODIFY encoding;
-  - AMLC parsing and AMLS replies;
-  - parameter blocks, byte for byte;
-  - the GX vendor transfer sequence, the SPL flow of both families;
-  - staging, and when `write()` detects the family;
-  - the copier bytes against `g12_stage.S` (needs `aarch64-linux-gnu-gcc`);
-  - the CLI.
-- **Hardware tests** (pytest marker `hw`), on the potato:
-  - every ROM primitive;
-  - `boot`, also with a `--load` boot script that U-Boot runs.
-- **Not hardware-tested:**
-  - AXG (no board);
-  - PASSWORD (the potato is not locked);
-  - MODIFY_MEM (faults the GXL ROM);
-  - `amlusb spl` itself: its steps are the lab loaders'.
+The tests are a separate project, `amlusb-tests`.

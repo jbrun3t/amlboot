@@ -11,13 +11,5 @@ requires-python = ">=3.11"
 license = "Apache-2.0 OR MIT"
 dependencies = ["click", "pyusb"]
 
-[project.optional-dependencies]
-test = ["pytest"]
-
 [project.scripts]
 amlusb = "amlusb.cli:main"
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-markers = ["hw: needs a device in BootROM USB mode (run with -m hw)"]
-addopts = "-m 'not hw'"
