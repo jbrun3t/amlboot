@@ -19,11 +19,12 @@ from amlusb.rom import BLOCK, Device
 from amlusb.soc import PROFILES, Profile, detect
 from amlusb.transport import ProtocolError
 
-COPIER = (Path(__file__).with_name("copier") / "g12_stage.bin").read_bytes()  # built from g12_stage.c
-PARAMS = 0xC0  # copier parameters: offset in the payload (g12_stage.c)
-DATA = 0x100  # the data to copy: offset in the payload
-CHUNK = G12_PAYLOAD_SIZE - DATA  # data per copier run
-DONE = 0x454E4F44  # "DONE", the copier's last write
+# built from copier/g12_stage.c
+COPIER	= (Path(__file__).with_name("copier") / "g12_stage.bin").read_bytes()
+PARAMS	= 0xC0				# copier parameters: offset in the payload (g12_stage.c)
+DATA	= 0x100				# the data to copy: offset in the payload
+CHUNK	= G12_PAYLOAD_SIZE - DATA	# data per copier run
+DONE	= 0x454E4F44			# "DONE", the copier's last write
 assert len(COPIER) <= PARAMS
 
 

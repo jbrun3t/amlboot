@@ -7,15 +7,15 @@ import struct
 
 from amlusb.transport import Error
 
-AML_MAGIC = b"@AML"
-AML_MAGIC_OFFSET = 0x10
-FDT_MAGIC = bytes.fromhex("d00dfeed")  # a FIT is a devicetree blob
+AML_MAGIC		= b"@AML"
+AML_MAGIC_OFFSET	= 0x10
+FDT_MAGIC		= bytes.fromhex("d00dfeed")  # a FIT is a devicetree blob
 
-G12_IMAGE_SIZE = 0x10000
-G12_PAYLOAD_OFFSET = 0x1000
-G12_PAYLOAD_SIZE = G12_IMAGE_SIZE - G12_PAYLOAD_OFFSET
-_HEADER_SIZE = 0x40
-_DIGEST_SIZE = 0x200  # the digest region; the SHA-256 is its first 32 bytes
+G12_IMAGE_SIZE		= 0x10000
+G12_PAYLOAD_OFFSET	= 0x1000
+G12_PAYLOAD_SIZE	= G12_IMAGE_SIZE - G12_PAYLOAD_OFFSET
+_HEADER_SIZE		= 0x40
+_DIGEST_SIZE		= 0x200  # the digest region; the SHA-256 is its first 32 bytes
 
 
 def split_gx(image: bytes, bl2_size: int) -> tuple[bytes, bytes]:
@@ -57,24 +57,24 @@ def g12_image(payload: bytes) -> bytes:
     header = struct.pack(
         "<4sIBBBBI12I",
         AML_MAGIC,
-        total,  # total_size
-        _HEADER_SIZE,  # header_size
-        0,  # root_key_index
-        1,  # version_major
-        1,  # version_minor
-        0,  # padding1
-        0,  # digest_type: SHA-256
-        digest,  # digest_offset
-        _DIGEST_SIZE,  # digest_size
-        digested,  # data_offset
-        0,  # key_type: the key region is only padding
-        key,  # key_offset
-        payload_at - key,  # key_size: the padding up to the payload
-        total - digested,  # data_size
-        0,  # payload_type
-        payload_at,  # payload_offset
-        G12_PAYLOAD_SIZE,  # payload_size
-        0,  # padding2
+        total,			# total_size
+        _HEADER_SIZE,		# header_size
+        0,			# root_key_index
+        1,			# version_major
+        1,			# version_minor
+        0,			# padding1
+        0,			# digest_type: SHA-256
+        digest,			# digest_offset
+        _DIGEST_SIZE,		# digest_size
+        digested,		# data_offset
+        0,			# key_type: the key region is only padding
+        key,			# key_offset
+        payload_at - key,	# key_size: the padding up to the payload
+        total - digested,	# data_size
+        0,			# payload_type
+        payload_at,		# payload_offset
+        G12_PAYLOAD_SIZE,	# payload_size
+        0,			# padding2
     )
     body = bytearray(total)
     body[:_HEADER_SIZE] = header

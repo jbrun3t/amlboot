@@ -8,21 +8,21 @@ from amlusb.rom import Device
 from amlusb.transport import ProtocolError
 
 # GX parameter block words
-PARAM_BLOCK_SIZE = 32  # 8 words
-PARAM_MAGIC = 0x3412CDAB  # word 0 of a block for BL2
-RESULT_MAGIC = 0x7856EFAB  # word 0 once BL2 has run the block
-PARAM_VERSION = 0x200  # word 1
-RUN_DDR_INIT = 0xC0DF  # runType (word 2): initialise the DRAM, size in MB to word 6
-RUN_FIP = 0xC0E1  # runType: boot the FIP at word 7
-STATUS_PENDING = 1  # status (word 3) until BL2 sets it: 0 is success
+PARAM_BLOCK_SIZE	= 32		# 8 words
+PARAM_MAGIC		= 0x3412CDAB	# word 0 of a block for BL2
+RESULT_MAGIC		= 0x7856EFAB	# word 0 once BL2 has run the block
+PARAM_VERSION		= 0x200		# word 1
+RUN_DDR_INIT		= 0xC0DF	# runType (word 2): initialise the DRAM, size in MB to word 6
+RUN_FIP			= 0xC0E1	# runType: boot the FIP at word 7
+STATUS_PENDING		= 1		# status (word 3) until BL2 sets it: 0 is success
 
-REQ_GET_AMLC = 0x50
-REQ_WRITE_AMLC = 0x60
+REQ_GET_AMLC	= 0x50
+REQ_WRITE_AMLC	= 0x60
 
-AMLC_BLOCK = 512  # an AMLC request, an AMLS trailer, and the unit of WRITE_AMLC offsets
-AMLC_TRANSFER = 0x10000  # most data per WRITE_AMLC: its wIndex holds the length - 1
-AMLC_BULK = 0x4000  # bulk OUT size within a WRITE_AMLC; why 16 KiB is not known
-AMLC_OKAY = b"OKAY" + bytes(12)  # the 16-byte acknowledgement, of a request and of a WRITE_AMLC
+AMLC_BLOCK	= 512			# an AMLC request, an AMLS trailer, and the unit of WRITE_AMLC offsets
+AMLC_TRANSFER	= 0x10000		# most data per WRITE_AMLC: its wIndex holds the length - 1
+AMLC_BULK	= 0x4000		# bulk OUT size within a WRITE_AMLC; why 16 KiB is not known
+AMLC_OKAY	= b"OKAY" + bytes(12)	# the 16-byte acknowledgement, of a request and of a WRITE_AMLC
 
 
 def checksum(data: bytes) -> int:

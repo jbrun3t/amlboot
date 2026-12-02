@@ -14,49 +14,94 @@ from dataclasses import dataclass
 
 from amlusb.transport import Error
 
-G12_BASE = 0xFFFAF000
-DDR_SET_MAGIC = 0x2E676663  # "cfg."
-LPDDR4 = 2
+G12_BASE	= 0xFFFAF000
+DDR_SET_MAGIC	= 0x2E676663  # "cfg."
+LPDDR4		= 2
 
 # ddr_set_t (vendor arch-g12b/timing.h): name, struct format, count
 _DDR_SET = [
-    ("magic", "I", 1), ("fast_boot", "B", 4), ("board_id", "B", 1), ("version", "B", 1),
-    ("dram_type", "B", 1), ("disabled_dbyte", "B", 1), ("is_2t_timing", "B", 1),
-    ("hdt_ctrl", "B", 1), ("rank_config", "B", 1), ("diagnose", "B", 1),
-    ("imem_load_addr", "I", 1), ("dmem_load_addr", "I", 1), ("imem_load_size", "H", 1),
-    ("dmem_load_size", "H", 1), ("base_addr", "I", 1), ("start_offset", "I", 1),
-    ("cs0_size_mb", "H", 1), ("cs1_size_mb", "H", 1), ("training_sequence_ctrl", "H", 2),
-    ("phy_odt_config_rank", "B", 2), ("reserved0", "B", 2), ("dfi_odt_config", "I", 1),
-    ("freq_mhz", "H", 4), ("pll_bypass_en", "B", 1), ("rdbi_wr_enable", "B", 1),
-    ("rfc_type", "B", 1), ("lpddr4x", "B", 1), ("pll_ssc_mode", "I", 1),
-    ("clk_drv_ohm", "H", 1), ("cs_drv_ohm", "H", 1), ("ac_drv_ohm", "H", 1),
-    ("soc_data_drv_ohm_p", "H", 1), ("soc_data_drv_ohm_n", "H", 1),
-    ("soc_data_odt_ohm_p", "H", 1), ("soc_data_odt_ohm_n", "H", 1),
-    ("dram_data_drv_ohm", "H", 1), ("dram_data_odt_ohm", "H", 1), ("dram_ac_odt_ohm", "H", 1),
-    ("soc_clk_slew_rate", "H", 1), ("soc_cs_slew_rate", "H", 1), ("soc_ac_slew_rate", "H", 1),
-    ("soc_data_slew_rate", "H", 1), ("vref_output_permil", "H", 1),
-    ("vref_receiver_permil", "H", 1), ("vref_dram_permil", "H", 1),
-    ("max_core_freq_mhz", "H", 1), ("ac_trace_delay", "B", 10), ("lpddr4_vout_div3", "B", 1),
-    ("lpddr4_x8_mode", "B", 1), ("ac_pinmux", "B", 28), ("dfi_pinmux", "B", 26),
-    ("slt_test_function", "B", 2), ("tdqs2dq", "H", 1), ("dram_data_wr_odt_ohm", "B", 1),
-    ("bit_time_control_2d", "B", 1), ("dmc_remap", "I", 5), ("lpddr34_ca_remap", "B", 4),
-    ("lpddr34_dq_remap", "B", 32), ("dram_rtt_nom_wr_park", "I", 2), ("ddr_func", "I", 1),
+    ("magic", "I", 1),
+    ("fast_boot", "B", 4),
+    ("board_id", "B", 1),
+    ("version", "B", 1),
+    ("dram_type", "B", 1),
+    ("disabled_dbyte", "B", 1),
+    ("is_2t_timing", "B", 1),
+    ("hdt_ctrl", "B", 1),
+    ("rank_config", "B", 1),
+    ("diagnose", "B", 1),
+    ("imem_load_addr", "I", 1),
+    ("dmem_load_addr", "I", 1),
+    ("imem_load_size", "H", 1),
+    ("dmem_load_size", "H", 1),
+    ("base_addr", "I", 1),
+    ("start_offset", "I", 1),
+    ("cs0_size_mb", "H", 1),
+    ("cs1_size_mb", "H", 1),
+    ("training_sequence_ctrl", "H", 2),
+    ("phy_odt_config_rank", "B", 2),
+    ("reserved0", "B", 2),
+    ("dfi_odt_config", "I", 1),
+    ("freq_mhz", "H", 4),
+    ("pll_bypass_en", "B", 1),
+    ("rdbi_wr_enable", "B", 1),
+    ("rfc_type", "B", 1),
+    ("lpddr4x", "B", 1),
+    ("pll_ssc_mode", "I", 1),
+    ("clk_drv_ohm", "H", 1),
+    ("cs_drv_ohm", "H", 1),
+    ("ac_drv_ohm", "H", 1),
+    ("soc_data_drv_ohm_p", "H", 1),
+    ("soc_data_drv_ohm_n", "H", 1),
+    ("soc_data_odt_ohm_p", "H", 1),
+    ("soc_data_odt_ohm_n", "H", 1),
+    ("dram_data_drv_ohm", "H", 1),
+    ("dram_data_odt_ohm", "H", 1),
+    ("dram_ac_odt_ohm", "H", 1),
+    ("soc_clk_slew_rate", "H", 1),
+    ("soc_cs_slew_rate", "H", 1),
+    ("soc_ac_slew_rate", "H", 1),
+    ("soc_data_slew_rate", "H", 1),
+    ("vref_output_permil", "H", 1),
+    ("vref_receiver_permil", "H", 1),
+    ("vref_dram_permil", "H", 1),
+    ("max_core_freq_mhz", "H", 1),
+    ("ac_trace_delay", "B", 10),
+    ("lpddr4_vout_div3", "B", 1),
+    ("lpddr4_x8_mode", "B", 1),
+    ("ac_pinmux", "B", 28),
+    ("dfi_pinmux", "B", 26),
+    ("slt_test_function", "B", 2),
+    ("tdqs2dq", "H", 1),
+    ("dram_data_wr_odt_ohm", "B", 1),
+    ("bit_time_control_2d", "B", 1),
+    ("dmc_remap", "I", 5),
+    ("lpddr34_ca_remap", "B", 4),
+    ("lpddr34_dq_remap", "B", 32),
+    ("dram_rtt_nom_wr_park", "I", 2),
+    ("ddr_func", "I", 1),
     ("trained", "B", 0x17C),
 ]
-_DDR_SET_FMT = "<" + "".join(f"{n}{f}" for _, f, n in _DDR_SET)
-DDR_SET_SIZE = struct.calcsize(_DDR_SET_FMT)
+_DDR_SET_FMT	= "<" + "".join(f"{n}{f}" for _, f, n in _DDR_SET)
+DDR_SET_SIZE	= struct.calcsize(_DDR_SET_FMT)
 
 # amlogic,rank-config and amlogic,rfc-type values: the macro names of U-Boot's
 # include/dt-bindings/memory/meson-dram.h, which the generated devicetree includes
 _RANK_CONFIG = {
-    1: "MESON_G12_16BIT_CH0", 2: "MESON_G12_32BIT_RANK0_CH0", 3: "MESON_G12_32BIT_RANK01_CH01",
-    4: "MESON_G12_16BIT_RANK01_CH0", 5: "MESON_G12_32BIT_16BIT_RANK0_CH0",
-    6: "MESON_G12_32BIT_16BIT_RANK01_CH0", 7: "MESON_G12_32BIT_RANK01_CH0",
+    1: "MESON_G12_16BIT_CH0",
+    2: "MESON_G12_32BIT_RANK0_CH0",
+    3: "MESON_G12_32BIT_RANK01_CH01",
+    4: "MESON_G12_16BIT_RANK01_CH0",
+    5: "MESON_G12_32BIT_16BIT_RANK0_CH0",
+    6: "MESON_G12_32BIT_16BIT_RANK01_CH0",
+    7: "MESON_G12_32BIT_RANK01_CH0",
     8: "MESON_G12_32BIT_RANK0_CH01",
 }
 _RFC_TYPE = {
-    9: "MESON_G12_RFC_LPDDR4_2GBX1", 10: "MESON_G12_RFC_LPDDR4_3GBX1",
-    11: "MESON_G12_RFC_LPDDR4_4GBX1", 12: "MESON_G12_RFC_LPDDR4_6GBX1",
+    9:  "MESON_G12_RFC_LPDDR4_2GBX1",
+    10: "MESON_G12_RFC_LPDDR4_3GBX1",
+    11: "MESON_G12_RFC_LPDDR4_4GBX1",
+    12: "MESON_G12_RFC_LPDDR4_6GBX1",
     13: "MESON_G12_RFC_LPDDR4_8GBX1",
 }
 
@@ -105,12 +150,12 @@ _DRAM = [
 
 # bl2_reg_t flags, the BL2 init stage of an entry (Amlogic's BL2_INIT_STAGE_*): the BL2 runs the
 # table once per stage, each in table order
-_STAGE_1 = 0x01  # written in the first pass
-_STAGE_PWM_PRE_INIT = 0x81  # written in the second pass
-_STAGE_PWM_CHK_HW = 0x82  # how the BL2 reads the hardware ID: not a write (see g12_writes' hw_id)
-_STAGE_PWM_CFG_GROUP = 0x83  # not a write: reg is a hardware ID, value the variant it selects
-_STAGE_PWM_INIT = 0xC0  # | variant: written in the third pass, on that variant only
-_STAGE_2 = 0x02  # written in the last pass
+_STAGE_1		= 0x01	# written in the first pass
+_STAGE_PWM_PRE_INIT	= 0x81	# written in the second pass
+_STAGE_PWM_CHK_HW	= 0x82	# how the BL2 reads the hardware ID: not a write (see g12_writes' hw_id)
+_STAGE_PWM_CFG_GROUP	= 0x83	# not a write: reg is a hardware ID, value the variant it selects
+_STAGE_PWM_INIT		= 0xC0	# | variant: written in the third pass, on that variant only
+_STAGE_2		= 0x02	# written in the last pass
 
 
 class AcsError(Error):

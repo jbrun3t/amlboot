@@ -9,25 +9,25 @@ from amlusb.transport import Error, ProtocolError, Transport
 
 log = logging.getLogger(__name__)
 
-REQ_WRITE_MEM = 0x01
-REQ_READ_MEM = 0x02
-REQ_FILL_MEM = 0x03
-REQ_MODIFY_MEM = 0x04
-REQ_RUN_IN_ADDR = 0x05
-REQ_WRITE_AUX = 0x06
-REQ_READ_AUX = 0x07
-REQ_WR_LARGE_MEM = 0x11
-REQ_RD_LARGE_MEM = 0x12
-REQ_IDENTIFY = 0x20
-REQ_PASSWORD = 0x35
+REQ_WRITE_MEM		= 0x01
+REQ_READ_MEM		= 0x02
+REQ_FILL_MEM		= 0x03
+REQ_MODIFY_MEM		= 0x04
+REQ_RUN_IN_ADDR		= 0x05
+REQ_WRITE_AUX		= 0x06
+REQ_READ_AUX		= 0x07
+REQ_WR_LARGE_MEM	= 0x11
+REQ_RD_LARGE_MEM	= 0x12
+REQ_IDENTIFY		= 0x20
+REQ_PASSWORD		= 0x35
 
-KEEP_POWER = 0x10  # RUN_IN_ADDR address bit: keep the USB controller powered for the next stage
-CTRL_MAX = 64  # data of one READ_MEM, WRITE_MEM or FILL_MEM transfer
-LARGE_MAX_BLOCKS = 0xFFFF  # WR/RD_LARGE_MEM carry the block count in the 16-bit wIndex
-BLOCK = 0x1000  # default WR/RD_LARGE_MEM block: larger ones misbehave on the G12 ROM (README.md)
-IDENTIFY_LEN = 8  # IDENTIFY reply; bytes 6-7 are not decoded, their meaning is not known
-STAGE_ROM = (0, 0)  # IDENTIFY stage while the BootROM serves USB
-STAGE_GX_BL2 = (0, 8)  # IDENTIFY stage once Amlogic's GX BL2 serves USB
+KEEP_POWER		= 0x10		# RUN_IN_ADDR address bit: keep the USB controller powered for the next stage
+CTRL_MAX		= 64		# data of one READ_MEM, WRITE_MEM or FILL_MEM transfer
+LARGE_MAX_BLOCKS	= 0xFFFF	# WR/RD_LARGE_MEM carry the block count in the 16-bit wIndex
+BLOCK			= 0x1000	# default WR/RD_LARGE_MEM block: larger ones misbehave on the G12 ROM (README.md)
+IDENTIFY_LEN		= 8		# IDENTIFY reply; bytes 6-7 are not decoded, their meaning is not known
+STAGE_ROM		= (0, 0)	# IDENTIFY stage while the BootROM serves USB
+STAGE_GX_BL2		= (0, 8)	# IDENTIFY stage once Amlogic's GX BL2 serves USB
 
 
 @dataclass(frozen=True)

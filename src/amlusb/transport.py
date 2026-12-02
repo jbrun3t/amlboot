@@ -12,8 +12,8 @@ log = logging.getLogger(__name__)
 
 VENDOR_ID = 0x1B8E
 
-_OUT = 0x40  # vendor request, host to device
-_IN = 0xC0  # vendor request, device to host
+_OUT	= 0x40	# vendor request, host to device
+_IN	= 0xC0	# vendor request, device to host
 
 
 class Error(Exception):
