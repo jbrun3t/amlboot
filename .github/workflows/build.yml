@@ -1,0 +1,34 @@
+name: Build
+
+on:
+  workflow_call:
+
+jobs:
+  build:
+    name: Package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install the build tools
+        run: pip install build
+
+      - name: Build the sdist and the wheel
+        run: python -m build -o dist
+
+      # Against the built wheel rather than the source tree: stage.py loads g12_stage.bin on import
+      - name: Test the wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/wheeltest"
+          "$RUNNER_TEMP/wheeltest/bin/pip" install --quiet dist/*.whl
+          "$RUNNER_TEMP/wheeltest/bin/python" -c 'import amlusb.stage'
+          "$RUNNER_TEMP/wheeltest/bin/amlusb" --help
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/

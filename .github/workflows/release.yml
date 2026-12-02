@@ -1,0 +1,75 @@
+name: Release
+
+# A tag runs the normal build, then publishes what it produced: a GitHub release, and for a
+# release tag the PyPI upload.
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'      # a release
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'    # a rehearsal, e.g. v0.2.0-rc1
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ contains(github.ref_name, '-') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version and Tag Check
+        run: |
+          version=${GITHUB_REF_NAME#v}   # the trigger admits only vX.Y.Z and vX.Y.Z-<suffix>
+          version=${version%%-*}
+          declared=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          if [ "$declared" != "$version" ]; then
+            echo "::error file=pyproject.toml::declares $declared, tag says $version"
+            exit 1
+          fi
+
+  build:
+    needs: preflight
+    uses: ./.github/workflows/build.yml
+
+  github-release:
+    name: GitHub release
+    needs: [preflight, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      # An RC gets a release too, marked as one, so its artifacts can be inspected.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes \
+            ${{ needs.preflight.outputs.prerelease == 'true' && '--prerelease' || '--latest' }} \
+            dist/*
+
+  # Trusted publishing: PyPI must list this repository, release.yml and the `release` environment.
+  pypi:
+    name: PyPI
+    needs: [preflight, build, github-release]
+    if: needs.preflight.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
