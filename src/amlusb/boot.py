@@ -36,9 +36,8 @@ def _poll(what: str, timeout: float, probe):
         time.sleep(0.05)
 
 
-def _run_param_block(dev: Device, addr: int, timeout: float) -> list[int]:
-    """RUN the parameter block at `addr` and return its words once BL2 has processed it."""
-    dev.run(addr)
+def _block_result(dev: Device, addr: int, timeout: float) -> list[int]:
+    """The words of the parameter block at `addr`, once BL2 has processed it."""
 
     def done():
         words = struct.unpack("<8I", dev.read_mem(addr, PARAM_BLOCK_SIZE))
@@ -62,11 +61,15 @@ def gx_boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: floa
     dev.write_mem(profile.bl2_addr, bl2)
     dev.write_large(gx.param_addr, param_block(RUN_DDR_INIT), block=PARAM_BLOCK_SIZE)
     dev.run(profile.bl2_addr)
-    _poll("BL2 to answer", timeout, lambda: True if dev.identify().stage == (0, 8) else None)
-
-    words = _run_param_block(dev, gx.param_addr, timeout)
+    if gx.resident:
+        _poll("BL2 to answer", timeout, lambda: True if dev.identify().stage == (0, 8) else None)
+        dev.run(gx.param_addr)
+    words = _block_result(dev, gx.param_addr, timeout)
     log.info("DDR initialised: %d MiB", words[6])
 
+    if not gx.resident:
+        # back in the BootROM, which checks the image on each run: the first run changed its data
+        dev.write_mem(profile.bl2_addr, bl2)
     dev.write_large(gx.param_addr, param_block(RUN_FIP, 1, gx.uboot_addr), block=PARAM_BLOCK_SIZE)
     log.info("loading the FIP at %#x", gx.uboot_addr)
     dev.write_large(gx.uboot_addr, fip)
@@ -74,7 +77,7 @@ def gx_boot(dev: Device, profile: Profile, image: bytes, loads=(), timeout: floa
         log.info("loading %d bytes at %#x", len(data), addr)
         stage.write(dev, addr, data, profile, BLOCK)
     log.info("starting U-Boot")
-    dev.run(gx.param_addr)
+    dev.run(gx.param_addr if gx.resident else profile.bl2_addr)
 
 
 def g12_boot(dev: Device, profile: Profile, image: bytes, timeout: float = 10.0) -> None:

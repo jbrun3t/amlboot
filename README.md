@@ -52,12 +52,12 @@ The commands that depend on the SoC take `--soc gx|axg|g12`:
 | Family | SoCs | Detected |
 |--------|------|----------|
 | `gx`   | GXBB (S905), GXL (S905X, S805X), GXM | BootROM 2.x |
+| `axg`  | AXG (A113) | BootROM 3.0 |
 | `g12`  | G12A (S905X2, S905Y2), G12B (A311D, S922X), SM1 (S905X3, S905D3) | BootROM 3.2 |
-| `axg`  | AXG (A113) | never: always give `--soc axg` |
 
 Without `--soc`, the family comes from the BootROM version that `identify` reports. Versions seen:
-2.0 on GXBB, 2.2 and 2.4 on GXL, 3.2 on G12B and SM1. The G12A and AXG versions are not known. A
-version outside the table is refused and needs `--soc`.
+2.0 on GXBB, 2.2 and 2.4 on GXL, 3.0 on AXG (A113D), 3.2 on G12B and SM1. The G12A version is not
+known. A version outside the table is refused and needs `--soc`.
 
 ### identify
 
@@ -346,6 +346,8 @@ RAM.
 | 5 | each `--load`, as the FIT | the same |
 | 6 | WRITE_MEM the SPL again | the same |
 | 7 | RUN it | the same |
+
+AXG is as GX, with the SPL at `0xfffc0000`.
 
 Step 6 is needed on G12: the BootROM checks the image on each run, and the first run changed the
 SPL's data. On GX the SPL is written again for the same reason, its data having changed; whether
