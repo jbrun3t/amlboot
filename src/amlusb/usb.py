@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: MIT
 """The device API: a device in USB boot mode with its BootROM requests, and amlusb's errors."""
 
 from amlusb.rom import BLOCK, Device, Identity

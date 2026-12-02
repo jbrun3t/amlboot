@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: MIT
 """Amlogic board configuration (ACS) decoding, and the U-Boot SPL board data made from it.
 
 The ACS (`acs.bin`) is the board data Amlogic's BL2 carries after its code. A G12 ACS is linked

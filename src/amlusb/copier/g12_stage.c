@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0 OR MIT
+// SPDX-License-Identifier: MIT
 /*
  * G12 staging copier, run by the BootROM from its image window: copy the data
  * that follows it to its destination, count the bytes that differ after the

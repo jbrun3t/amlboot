@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: MIT
 """USB transport to an Amlogic SoC in USB boot mode, and amlusb's errors."""
 
 import errno

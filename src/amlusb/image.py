@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: MIT
 """Boot images: a plain `u-boot.bin` from the FIP build, U-Boot's `u-boot-meson-with-spl.bin`, and
 the G12 BootROM image format."""
 

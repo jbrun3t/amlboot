@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: MIT
 """Boot flows: Amlogic's BL2 and the rest of `u-boot.bin`, or a U-Boot SPL and its FIT, through
 the BootROM."""
 

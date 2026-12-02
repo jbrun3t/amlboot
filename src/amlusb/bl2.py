@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: MIT
 """Protocols of Amlogic's BL2 over USB: GX parameter blocks, G12 AMLC image requests."""
 
 import struct

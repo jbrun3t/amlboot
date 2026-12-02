@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: MIT
 """SoC families: where each loads its boot image, what its BL2 takes, and family detection."""
 
 from dataclasses import dataclass
