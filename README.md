@@ -315,13 +315,13 @@ Consequences:
 A write outside the image window goes through the window. For each chunk of up to `0xef00` bytes,
 the tool:
 
-1. builds a [BootROM image](#bootrom-image-g12) holding a small copier (`g12_stage.S`), the destination and the chunk;
+1. builds a [BootROM image](#bootrom-image-g12) holding a small copier (`src/amlusb/copier/g12_stage.c`), the destination and the chunk;
 2. writes it to the window with WR_LARGE_MEM, 4 KiB blocks;
 3. runs it: the copier copies the chunk to its destination, compares, records the number of
    differing bytes and a `DONE` mark in the image, and returns to the BootROM;
 4. waits with a single IDENTIFY, then reads the result back from the window.
 
-A chunk takes about 45 ms on an AML-S905D3-CC. The copier ships assembled in `stage.py`.
+A chunk takes about 45 ms on an AML-S905D3-CC. The copier ships built, as `src/amlusb/copier/g12_stage.bin`.
 
 ### U-Boot SPL flow
 
