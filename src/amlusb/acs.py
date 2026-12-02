@@ -103,9 +103,14 @@ _DRAM = [
     ("amlogic,pll-ssc", "pll_ssc_mode", _HEX32, True),
 ]
 
-# bl2_reg_t flags: Amlogic's BL2 runs the table in passes, each in table order
-_REG_WRITE, _REG_WRITE_EARLY, _REG_HW_ID, _REG_MATCH, _REG_VARIANT, _REG_WRITE_LATE = (
-    0x01, 0x81, 0x82, 0x83, 0xC0, 0x02)
+# bl2_reg_t flags, the BL2 init stage of an entry (Amlogic's BL2_INIT_STAGE_*): the BL2 runs the
+# table once per stage, each in table order
+_STAGE_1 = 0x01  # written in the first pass
+_STAGE_PWM_PRE_INIT = 0x81  # written in the second pass
+_STAGE_PWM_CHK_HW = 0x82  # how the BL2 reads the hardware ID: not a write (see g12_writes' hw_id)
+_STAGE_PWM_CFG_GROUP = 0x83  # not a write: reg is a hardware ID, value the variant it selects
+_STAGE_PWM_INIT = 0xC0  # | variant: written in the third pass, on that variant only
+_STAGE_2 = 0x02  # written in the last pass
 
 
 class AcsError(Error):
@@ -120,17 +125,19 @@ class Write:
     delay_us: int
 
 
-def tables(acs: bytes, base: int = G12_BASE) -> dict[str, tuple[int, int]]:
+def tables(acs: bytes) -> dict[str, tuple[int, int]]:
     """The ACS tables, as name: (file offset, size)."""
-    hdr = struct.unpack_from("<I", acs, 4)[0] - base
+    if len(acs) < 8:
+        raise AcsError("no ACS header")
+    hdr = struct.unpack_from("<I", acs, 4)[0] - G12_BASE
     if not 0 <= hdr <= len(acs) - 16 * 7 or acs[hdr:hdr + 5] != b"acs__":
         raise AcsError("no ACS header")
     out = {}
     for i in range(6):
         magic, _ver, size, addr = struct.unpack_from("<5sBHQ", acs, hdr + 16 * (i + 1))
         name = magic.rstrip(b"\0").decode(errors="replace")
-        if name and size and 0 <= addr - base <= len(acs) - size:
-            out[name] = (addr - base, size)
+        if name and size and 0 <= addr - G12_BASE <= len(acs) - size:
+            out[name] = (addr - G12_BASE, size)
     return out
 
 
@@ -158,8 +165,9 @@ def g12_ddr_set(acs: bytes, dram_type: int = LPDDR4, entry: int | None = None) -
 def g12_pll_set(acs: bytes) -> tuple[int, list[int]]:
     """The `pll__` entry: pxp and ddr_pll_cntl[7]."""
     off, size = tables(acs).get("pll__", (0, 0))
-    if size < 0x5C:
+    if size < 0x5C:  # pll_set_t up to the end of ddr_pll_cntl
         raise AcsError("no pll__ entry")
+    # pll_set_t: pxp at 2, ddr_pll_cntl[7] at 0x40
     return struct.unpack_from("<H", acs, off + 2)[0], list(struct.unpack_from("<7I", acs, off + 0x40))
 
 
@@ -172,15 +180,11 @@ def g12_writes(acs: bytes, hw_id: int) -> list[Write]:
     def flagged(flag):
         return [Write(r, m, v, d) for r, v, m, d, f in regs if f == flag]
 
-    variant = None
-    for r, v, _m, _d, f in regs:
-        if f == _REG_MATCH and r == hw_id:
-            variant = v
-            break
-    out = flagged(_REG_WRITE) + flagged(_REG_WRITE_EARLY)
+    variant = next((v for r, v, _m, _d, f in regs if f == _STAGE_PWM_CFG_GROUP and r == hw_id), None)
+    out = flagged(_STAGE_1) + flagged(_STAGE_PWM_PRE_INIT)
     if variant is not None:
-        out += flagged(_REG_VARIANT | variant)
-    return out + flagged(_REG_WRITE_LATE)
+        out += flagged(_STAGE_PWM_INIT | variant)
+    return out + flagged(_STAGE_2)
 
 
 def _dram_fields(c: dict) -> dict:

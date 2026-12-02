@@ -68,7 +68,10 @@ class Transport:
         """
         deadline = time.monotonic() + timeout
         while True:
-            found = list(usb.core.find(find_all=True, idVendor=VENDOR_ID))
+            try:
+                found = list(usb.core.find(find_all=True, idVendor=VENDOR_ID))
+            except usb.core.NoBackendError as e:
+                raise Error("libusb not found") from e
             if path is not None:
                 found = [d for d in found if _path(d) == path]
             if len(found) > 1:
@@ -107,7 +110,10 @@ class Transport:
         return data
 
     def bulk_out(self, data: bytes) -> None:
-        _usb_call(self._ep_out.write, data, self._ms)
+        # pyusb returns the count, short, when the transfer times out part way
+        sent = _usb_call(self._ep_out.write, data, self._ms)
+        if sent != len(data):
+            raise Timeout(f"bulk write: {sent} of {len(data)} bytes sent")
 
     def bulk_in(self, length: int) -> bytes:
         return bytes(_usb_call(self._ep_in.read, length, self._ms))

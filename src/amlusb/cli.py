@@ -8,9 +8,9 @@ import click
 
 from amlusb import acs as acs_mod
 from amlusb import boot as boot_mod
-from amlusb import stage, usb
+from amlusb import stage
 from amlusb.soc import PROFILES, detect
-from amlusb.usb import Device, Error
+from amlusb.usb import BLOCK, Device, Error
 
 
 class _Int(click.ParamType):
@@ -35,8 +35,16 @@ class _Load(click.ParamType):
         addr, sep, path = value.partition(":")
         if not sep:
             self.fail(f"{value!r} is not ADDR:FILE", param, ctx)
-        with open(path, "rb") as f:
-            return INT.convert(addr, param, ctx), f.read()
+        return INT.convert(addr, param, ctx), click.File("rb").convert(path, param, ctx).read()
+
+
+_soc_option = click.option(
+    "--soc", type=click.Choice(sorted(PROFILES)), help="SoC family; detected from the ROM version when omitted."
+)
+
+
+def _profile(dev, soc):
+    return PROFILES[soc] if soc else detect(dev)
 
 
 class _Group(click.Group):
@@ -72,7 +80,7 @@ def identify(open_device):
 @click.argument("addr", type=INT)
 @click.argument("length", type=INT)
 @click.option("--large", is_flag=True, help="Use RD_LARGE_MEM bulk blocks instead of 64 B READ_MEM transfers.")
-@click.option("--block", type=INT, default=usb.BLOCK, show_default=True,
+@click.option("--block", type=INT, default=BLOCK, show_default=True,
               help="With --large: bulk block size; up to BLOCK-1 bytes past LENGTH are read and dropped.")
 @click.pass_obj
 def read(open_device, addr, length, large, block):
@@ -86,7 +94,7 @@ def read(open_device, addr, length, large, block):
 @click.argument("addr", type=INT)
 @click.argument("file", type=click.File("rb"))
 @click.option("--large", is_flag=True, help="Use WR_LARGE_MEM bulk blocks instead of 64 B WRITE_MEM transfers.")
-@click.option("--block", type=INT, default=usb.BLOCK, show_default=True,
+@click.option("--block", type=INT, default=BLOCK, show_default=True,
               help="With --large: bulk block size; the end of FILE goes as one smaller block.")
 @click.option("--soc", type=click.Choice(sorted(PROFILES)),
               help="SoC family; detected from the ROM version when omitted and the write may be staged.")
@@ -112,21 +120,20 @@ def run(open_device, addr, keep_power, wait):
 
 @main.command()
 @click.argument("image", type=click.File("rb"))
-@click.option("--soc", type=click.Choice(sorted(PROFILES)), help="SoC family; detected from the ROM version when omitted (GX, G12).")
+@_soc_option
 @click.option("--load", "loads", type=_Load(), multiple=True, help="Also write FILE to DRAM at ADDR before U-Boot starts.")
 @click.pass_obj
 def boot(open_device, image, soc, loads):
     """Boot IMAGE (a plain u-boot.bin) to U-Boot."""
     dev = open_device()
-    profile = PROFILES[soc] if soc else detect(dev)
-    boot_mod.boot(dev, profile, image.read(), loads)
+    boot_mod.boot(dev, _profile(dev, soc), image.read(), loads)
 
 
 @main.command()
 @click.argument("image", type=click.File("rb"))
 @click.option("--fit-addr", type=INT, help="DRAM address of the FIT; default: the family's, 0x20000000.")
 @click.option("--load", "loads", type=_Load(), multiple=True, help="Also write FILE to DRAM at ADDR, after the FIT.")
-@click.option("--soc", type=click.Choice(sorted(PROFILES)), help="SoC family; detected from the ROM version when omitted (GX, G12).")
+@_soc_option
 @click.pass_obj
 def spl(open_device, image, fit_addr, loads, soc):
     """Boot IMAGE, U-Boot's u-boot-meson-with-spl.bin, through its SPL.
@@ -135,8 +142,7 @@ def spl(open_device, image, fit_addr, loads, soc):
     then the SPL runs again and boots it from RAM. -v logs each step with its time.
     """
     dev = open_device()
-    profile = PROFILES[soc] if soc else detect(dev)
-    boot_mod.spl_boot(dev, profile, image.read(), fit_addr, loads)
+    boot_mod.spl_boot(dev, _profile(dev, soc), image.read(), fit_addr, loads)
 
 
 @main.group()

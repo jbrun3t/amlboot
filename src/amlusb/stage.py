@@ -3,13 +3,12 @@
 
 The SM1 ROM (S905D3, ROM 3.2) refuses WRITE_MEM and WR_LARGE_MEM outside its image window
 0xfffa0000-0xfffaffff, SRAM and DRAM alike, and drops off the bus when it does. The G12B ROM accepts
-them. Only SM1 needs staging; G12 writes outside the window are staged on every G12 for
-consistency, so that one flow serves the whole family.
+them. Only SM1 needs staging, but its ROM version is G12B's, so every G12 write outside the window
+is staged.
 
 Each chunk goes in a signed image with a copier (copier/g12_stage.c): the ROM runs it from the
 window, it copies the chunk to its destination, compares, reports in the image and returns to the
-ROM.
-About 45 ms per chunk (measured on an AML-S905D3-CC).
+ROM. About 45 ms per chunk (measured on an AML-S905D3-CC).
 """
 
 import struct
@@ -40,8 +39,8 @@ def write(dev: Device, addr: int, data: bytes, profile: Profile | None = None, b
 
     Outside the family's image window the write is staged, in the copier's own transfers whatever
     `block`. Otherwise it is WR_LARGE_MEM in `block`-byte blocks, or WRITE_MEM without `block`.
-    Without `profile`, the family is detected, at the cost of an IDENTIFY, only when some family
-    would stage this write.
+    Without `profile`, the family is detected only when some family would stage this write: a write
+    inside every window works on a ROM whose version `detect` does not know.
     """
     if profile is None and any(_outside(p, addr, len(data)) for p in PROFILES.values()):
         profile = detect(dev)
@@ -66,12 +65,13 @@ def write_staged(dev: Device, profile: Profile, addr: int, data: bytes) -> None:
     for off in range(0, len(data), CHUNK):
         chunk = data[off : off + CHUNK]
         payload = bytearray(COPIER.ljust(DATA, b"\0"))
-        # differ and done start as values the copier never reports
-        struct.pack_into("<IIII", payload, PARAMS, addr + off, len(chunk), 0xFFFFFFFF, 0)
+        # done starts as a value the copier never reports
+        struct.pack_into("<IIII", payload, PARAMS, addr + off, len(chunk), 0, 0)
         dev.write_large(start, g12_image(bytes(payload) + chunk), block=BLOCK)
         dev.run(start, wait=True)
         _, _, differ, done = struct.unpack("<IIII", dev.read_mem(params, 16))
-        if done != DONE or differ:
-            raise ProtocolError(
-                f"staged write at {addr + off:#x}: " + (f"{differ} bytes differ" if done == DONE else "copier did not finish")
-            )
+        where = f"staged write at {addr + off:#x}"
+        if done != DONE:
+            raise ProtocolError(f"{where}: copier did not finish")
+        if differ:
+            raise ProtocolError(f"{where}: {differ} bytes differ")

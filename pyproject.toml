@@ -9,7 +9,7 @@ description = "Host tool for the Amlogic USB boot protocol"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0 OR MIT"
-dependencies = ["click", "pyusb"]
+dependencies = ["click", "pyusb>=1.1"]
 
 [project.scripts]
 amlusb = "amlusb.cli:main"

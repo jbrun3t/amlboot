@@ -42,7 +42,7 @@ class Spl:
 
 @dataclass(frozen=True)
 class Profile:
-    """A SoC family. The ROM loads its boot image at `bl2_addr` and runs it there.
+    """A SoC family. The ROM runs its boot image from `bl2_addr`.
 
     `window` is the ROM's image window: writes outside it are staged (amlusb.stage). Without
     one, every write is direct.
@@ -51,8 +51,8 @@ class Profile:
     name: str
     bl2_addr: int
     bl2: ParamBlockBl2 | AmlcBl2
+    spl: Spl
     window: tuple[int, int] | None = None
-    spl: Spl | None = None
 
 
 PROFILES = {

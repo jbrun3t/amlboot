@@ -27,11 +27,8 @@ AMLC_OKAY = b"OKAY" + bytes(12)  # the 16-byte acknowledgement, of a request and
 
 def checksum(data: bytes) -> int:
     """Little-endian 32-bit word add-sum; a 1-3 byte tail is zero-extended."""
-    tail = len(data) % 4
-    if tail:
-        data = bytes(data) + bytes(4 - tail)
-    words = struct.unpack(f"<{len(data) // 4}I", data)
-    return sum(words) & 0xFFFFFFFF
+    data = bytes(data) + bytes(-len(data) % 4)
+    return sum(struct.unpack(f"<{len(data) // 4}I", data)) & 0xFFFFFFFF
 
 
 def param_block(run_type: int, arg: int = 0, addr: int = 0) -> bytes:

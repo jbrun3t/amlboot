@@ -8,8 +8,8 @@
  * 0xc0 and the data at 0x100: see stage.py. The code must end before 0xc0.
  *
  * Build, giving the g12_stage.bin that stage.py loads:
- *   aarch64-linux-gnu-gcc -Os -ffreestanding -fno-tree-loop-distribute-patterns \
- *       -nostdlib -static -Wl,-Ttext=0xfffa1000 -o g12_stage.elf g12_stage.c
+ *   aarch64-linux-gnu-gcc -Os -ffreestanding -nostdlib -static \
+ *       -Wl,-Ttext=0xfffa1000 -o g12_stage.elf g12_stage.c
  *   aarch64-linux-gnu-objcopy -O binary -j .text g12_stage.elf g12_stage.bin
  */
 #include <stdint.h>

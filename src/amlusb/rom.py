@@ -5,7 +5,7 @@ import logging
 import struct
 from dataclasses import dataclass
 
-from amlusb.transport import ProtocolError, Transport
+from amlusb.transport import Error, ProtocolError, Transport
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +26,8 @@ CTRL_MAX = 64  # data of one READ_MEM, WRITE_MEM or FILL_MEM transfer
 LARGE_MAX_BLOCKS = 0xFFFF  # WR/RD_LARGE_MEM carry the block count in the 16-bit wIndex
 BLOCK = 0x1000  # default WR/RD_LARGE_MEM block: larger ones misbehave on the G12 ROM (README.md)
 IDENTIFY_LEN = 8  # IDENTIFY reply; bytes 6-7 are not decoded, their meaning is not known
+STAGE_ROM = (0, 0)  # IDENTIFY stage while the BootROM serves USB
+STAGE_GX_BL2 = (0, 8)  # IDENTIFY stage once Amlogic's GX BL2 serves USB
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,15 @@ class Identity:
         if len(raw) < 6:  # the decoded bytes
             raise ProtocolError(f"short IDENTIFY reply: {raw.hex()}")
         return cls((raw[0], raw[1]), (raw[2], raw[3]), bool(raw[4]), bool(raw[5]))
+
+
+def _check_block(block: int, write: bool) -> None:
+    # the block size goes in the 16-bit wValue; the ROM stores whole words, so a write block that
+    # is not a multiple of 4 would write past its end
+    if not 0 < block <= 0xFFFF:
+        raise Error(f"block size {block:#x}: must be at most 0xffff")
+    if write and block % 4:
+        raise Error(f"block size {block:#x}: must be a multiple of 4")
 
 
 class Device(Transport):
@@ -80,7 +91,11 @@ class Device(Transport):
         out = bytearray()
         for off in range(0, length, CTRL_MAX):
             a = addr + off
-            out += self.ctrl_in(REQ_READ_MEM, a >> 16, a & 0xFFFF, min(CTRL_MAX, length - off))
+            want = min(CTRL_MAX, length - off)
+            part = self.ctrl_in(REQ_READ_MEM, a >> 16, a & 0xFFFF, want)
+            if len(part) != want:
+                raise ProtocolError(f"short READ_MEM at {a:#x}: {len(part)} of {want} bytes")
+            out += part
         return bytes(out)
 
     def read_u32(self, addr: int) -> int:
@@ -125,6 +140,7 @@ class Device(Transport):
         The ROM stores whole 32-bit words, so a rest that ends inside a word is completed with the
         bytes the memory already holds there: nothing past `data` changes.
         """
+        _check_block(block, write=True)
         data = bytes(data)
         full = len(data) - len(data) % block
         if full:
@@ -144,6 +160,7 @@ class Device(Transport):
 
     def read_large(self, addr: int, length: int, block: int = BLOCK) -> bytes:
         """Read `length` bytes in bulk blocks of `block` bytes."""
+        _check_block(block, write=False)
         total = -(-length // block) * block
         step = LARGE_MAX_BLOCKS * block
         out = bytearray()
@@ -151,7 +168,10 @@ class Device(Transport):
             size = min(step, total - off)
             self.ctrl_out(REQ_RD_LARGE_MEM, block, size // block, struct.pack("<IIII", addr + off, size, 0, 0))
             for _ in range(size // block):
-                out += self.bulk_in(block)
+                chunk = self.bulk_in(block)
+                if len(chunk) != block:
+                    raise ProtocolError(f"short RD_LARGE_MEM block: {len(chunk)} of {block} bytes")
+                out += chunk
         return bytes(out[:length])
 
     def password(self, password: bytes) -> None:

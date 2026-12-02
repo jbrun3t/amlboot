@@ -40,8 +40,9 @@ amlusb [--device BUS-PORT] [--timeout SECONDS] [-v | -vv] COMMAND ...
 
 - `--device`: USB path of the board, such as `1-3`. Required when several boards are attached;
   the tool never picks one.
-- `--timeout`: seconds allowed for each transfer and for the device to appear (10 by default).
-- `-v` logs each step of a boot flow with its time, `-vv` every transfer.
+- `--timeout`: seconds allowed for each transfer, for the device to appear and for each wait on
+  Amlogic's BL2 (10 by default).
+- `-v` logs each step of a boot flow, with its time for `spl`; `-vv` every transfer.
 
 Numbers are decimal or `0x` hexadecimal.
 
@@ -245,8 +246,7 @@ header and of everything after the digest, and the payload at `0x1000`, which th
 - **READ_MEM of the BootROM's work area** (`0xd900f820`) resets the device.
 - **WR_LARGE_MEM does not reach the BootROM's SRAM:** 48 KiB written to `0xd9000000` read
   back different from the first byte. The image the BootROM runs must be written with WRITE_MEM.
-- **WR_LARGE_MEM and RD_LARGE_MEM to DRAM**, once the DRAM is set up, with 1 MiB of random data
- :
+- **WR_LARGE_MEM and RD_LARGE_MEM to DRAM**, once the DRAM is set up, with 1 MiB of random data:
 
   | Block | Write | Read 1 MiB | Data |
   |-------|-------|------------|------|
